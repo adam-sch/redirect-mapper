@@ -5,6 +5,7 @@ import {
   tryNormalizeUrl,
   withoutFragment,
 } from '../../src/url/normalize.ts';
+import { removeDotSegments } from '../../src/url/path.ts';
 import { normalizeOptions } from '../helpers/normalize.ts';
 
 const defaults = normalizeOptions();
@@ -37,6 +38,13 @@ describe('normalizeUrl with default options', () => {
     ['https://acme-cloud.example/a/b/../c/./d', 'https://acme-cloud.example/a/c/d'],
   ])('%s -> %s', (input, expected) => {
     expect(normalizeUrl(input, defaults)).toBe(expected);
+  });
+
+  it('removes dot segments even after a segment that starts with a dot', () => {
+    expect(normalizeUrl('https://a.example/x/.a/./b/.', defaults)).toBe('https://a.example/x/.a/b');
+    expect(normalizeUrl('https://a.example/.well-known/../x', defaults)).toBe(
+      'https://a.example/x',
+    );
   });
 
   it('keeps escaped characters that are not unreserved, with uppercase hex', () => {
@@ -153,6 +161,21 @@ describe('normalizeUrl options', () => {
     expect(normalizeUrl('http://acme-cloud.example:8080/a', options)).toBe(
       'https://www.acme-cloud.example:8080/a',
     );
+  });
+});
+
+describe('removeDotSegments', () => {
+  it.each([
+    ['/a/b/../c/./d', '/a/c/d'],
+    ['/a/b/..', '/a/'],
+    ['/a/.', '/a/'],
+    ['/..', '/'],
+    ['/x/.a/.', '/x/.a/'],
+    ['//.a/./b', '//.a/b'],
+    ['/.well-known/x', '/.well-known/x'],
+    ['/...', '/...'],
+  ])('%s -> %s', (input, expected) => {
+    expect(removeDotSegments(input)).toBe(expected);
   });
 });
 

@@ -36,6 +36,27 @@ export function prepareConfigSegments(path: string, lowercase: boolean): string[
   return pathSegments(pathname).filter((segment) => segment !== '');
 }
 
+/**
+ * Removes "." and ".." segments from an absolute path (RFC 3986 section
+ * 5.2.4). URL parsers normally do this, but some versions miss segments that
+ * follow a segment starting with a dot (for example `/x/.a/.`), so the
+ * normalizer does not rely on them.
+ */
+export function removeDotSegments(path: string): string {
+  const input = pathSegments(path);
+  const output: string[] = [];
+  input.forEach((segment, index) => {
+    const last = index === input.length - 1;
+    if (segment === '.' || segment === '..') {
+      if (segment === '..') output.pop();
+      if (last) output.push('');
+      return;
+    }
+    output.push(segment);
+  });
+  return `/${output.join('/')}`;
+}
+
 function startsWithSegments(segments: readonly string[], prefix: readonly string[]): boolean {
   if (prefix.length === 0 || prefix.length > segments.length) return false;
   return prefix.every((segment, index) => segments[index] === segment);
@@ -51,11 +72,11 @@ function popTrailingEmpty(segments: string[]): boolean {
 }
 
 /**
- * Normalizes an already-parsed URL pathname (dot segments resolved, non-ASCII
- * percent-encoded). The steps run in a fixed order so that normalizing twice
- * gives the same result as normalizing once:
+ * Normalizes an already-parsed URL pathname (non-ASCII percent-encoded).
+ * The steps run in a fixed order so that normalizing twice gives the same
+ * result as normalizing once:
  *
- * 1. percent-encoding normalization
+ * 1. percent-encoding normalization and dot-segment removal
  * 2. optional lowercase (outside escapes)
  * 3. optional collapse of empty segments (`//`)
  * 4. removal of trailing index files such as `index.html`
@@ -63,7 +84,7 @@ function popTrailingEmpty(segments: string[]): boolean {
  * 6. the trailing-slash policy
  */
 export function normalizePath(pathname: string, options: PathOptions): string {
-  let path = normalizePercentEncoding(pathname);
+  let path = removeDotSegments(normalizePercentEncoding(pathname));
   if (options.lowercase) path = lowercaseOutsideEscapes(path);
 
   let segments = pathSegments(path);

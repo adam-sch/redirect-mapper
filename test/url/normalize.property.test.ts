@@ -19,6 +19,8 @@ const trickySegment = fc.constantFrom(
   '%2e',
   '%2E%2e',
   '%2e%2e%2e',
+  '.a',
+  '.well-known',
   'index.html',
   'INDEX.HTM',
   'Index.php',
