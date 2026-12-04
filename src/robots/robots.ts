@@ -15,8 +15,9 @@ export interface RobotsInfo {
   readonly url: string;
   readonly status: number | null;
   /**
-   * parsed: rules apply. missing: 4xx, everything allowed. unreachable: 5xx
-   * or network error, everything disallowed (RFC 9309).
+   * parsed: rules apply. missing: 4xx or too many redirects, everything
+   * allowed. unreachable: 5xx, 429 or network error, everything disallowed
+   * (RFC 9309).
    */
   readonly outcome: RobotsOutcome;
   readonly crawlDelaySeconds: number | null;
@@ -104,7 +105,13 @@ export class RobotsCache {
         }
         if (result.status >= 200 && result.status < 300)
           return this.#parsed(origin, url, result.status, result.value);
-        if (result.status >= 400 && result.status < 500 && result.status !== 429) {
+        // RFC 9309: a 4xx (or more than five redirects) means robots.txt is
+        // unavailable and everything may be fetched. A 429 asks us to slow
+        // down, so it is not taken as permission.
+        const unavailable =
+          (result.status >= 300 && result.status < 400) ||
+          (result.status >= 400 && result.status < 500 && result.status !== 429);
+        if (unavailable) {
           return {
             info: this.#info(origin, url, result.status, 'missing', null, [], null),
             isAllowed: () => true,

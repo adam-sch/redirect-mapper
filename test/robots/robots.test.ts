@@ -61,6 +61,18 @@ describe('RobotsCache without a robots.txt (404)', () => {
   });
 });
 
+describe('RobotsCache when robots.txt redirects too often', () => {
+  const server = useFixtureServer({ site: 'old', scale: 'small', robots: 'redirect-loop' });
+
+  it('treats robots.txt as unavailable after five redirects', async () => {
+    const { robots } = cache();
+    const before = server().requests.length;
+    expect(await robots.isAllowed(server().url('/internal/preview-pricing'))).toBe(true);
+    expect((await robots.info(server().origin)).outcome).toBe('missing');
+    expect(server().requests.length - before).toBe(6);
+  });
+});
+
 describe('RobotsCache when robots.txt is unreachable (503)', () => {
   const server = useFixtureServer({ site: 'old', scale: 'small', robots: 'unreachable' });
 

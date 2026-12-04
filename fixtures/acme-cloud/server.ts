@@ -20,9 +20,10 @@ export interface FixtureServerOptions {
   readonly slowMs?: number;
   /**
    * default: the site's robots.txt. missing: 404. unreachable: 503.
-   * disallow-all: `Disallow: /` for every user agent.
+   * disallow-all: `Disallow: /` for every user agent. redirect-loop: a 301
+   * back to /robots.txt.
    */
-  readonly robots?: 'default' | 'missing' | 'unreachable' | 'disallow-all';
+  readonly robots?: 'default' | 'missing' | 'unreachable' | 'disallow-all' | 'redirect-loop';
   /** Adds a Crawl-delay (in seconds) to the `*` group of robots.txt. */
   readonly crawlDelay?: number;
   readonly host?: string;
@@ -80,6 +81,7 @@ function robotsBody(site: Site, options: FixtureServerOptions, origin: string): 
       return 503;
     case 'disallow-all':
       return 'User-agent: *\nDisallow: /\n';
+    case 'redirect-loop':
     case 'default':
       break;
   }
@@ -205,6 +207,10 @@ export async function startFixtureServer(options: FixtureServerOptions): Promise
     const path = routeKey(url.pathname);
 
     if (path === '/robots.txt') {
+      if (options.robots === 'redirect-loop') {
+        send(req, res, 301, { Location: '/robots.txt' });
+        return;
+      }
       const body = robotsBody(site, options, origin);
       if (typeof body === 'number')
         sendHtml(req, res, body, '<!doctype html><title>robots.txt</title>');
