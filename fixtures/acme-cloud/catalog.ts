@@ -286,7 +286,12 @@ export function buildCatalog(scale: Scale): CatalogEntry[] {
   }
   const usedSlugs = new Set<string>();
   for (let i = 0; i < counts.posts; i++) {
-    const title = `${ADJECTIVES[i % ADJECTIVES.length] ?? ''} ${TOPICS[(i * 3) % TOPICS.length] ?? ''}: ${ANGLES[(i * 5) % ANGLES.length] ?? ''}`;
+    // Each index gets its own adjective, topic and angle combination (980 in
+    // all), so post titles are unique, as they are on a real blog.
+    const adjective = ADJECTIVES[i % ADJECTIVES.length] ?? '';
+    const topic = TOPICS[Math.floor(i / ADJECTIVES.length) % TOPICS.length] ?? '';
+    const angle = ANGLES[Math.floor(i / (ADJECTIVES.length * TOPICS.length)) % ANGLES.length] ?? '';
+    const title = `${adjective} ${topic}: ${angle}`;
     let slug = slugify(title);
     if (usedSlugs.has(slug)) slug = `${slug}-${i}`;
     usedSlugs.add(slug);
