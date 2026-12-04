@@ -1,7 +1,10 @@
+import { once } from 'node:events';
 import { createWriteStream } from 'node:fs';
+import type { WriteStream } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { finished } from 'node:stream/promises';
+import { CliError, ExitCode } from '../errors.ts';
 import type { Io } from '../io.ts';
 
 export interface OutputSink {
@@ -17,14 +20,15 @@ export async function openSink(target: string, io: Io): Promise<OutputSink> {
     return { stream: io.stdout, label: 'stdout', close: () => Promise.resolve() };
   }
   const file = path.resolve(io.cwd, target);
-  await mkdir(path.dirname(file), { recursive: true });
-  const stream = createWriteStream(file);
-  await new Promise<void>((resolve, reject) => {
-    stream.once('open', () => {
-      resolve();
-    });
-    stream.once('error', reject);
-  });
+  let stream: WriteStream;
+  try {
+    await mkdir(path.dirname(file), { recursive: true });
+    stream = createWriteStream(file);
+    await once(stream, 'open');
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    throw new CliError(`Cannot write ${target}: ${detail}`, ExitCode.Failure, { cause: error });
+  }
   return {
     stream,
     label: path.relative(io.cwd, file) || file,
