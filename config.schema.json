@@ -69,6 +69,67 @@
       "additionalProperties": false,
       "description": "How requests are made. These settings keep the tool polite to servers."
     },
+    "inventory": {
+      "default": {},
+      "type": "object",
+      "properties": {
+        "crawlDepth": {
+          "default": 0,
+          "description": "How many links deep to follow internal links. 0 only reads the inputs.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 50
+        },
+        "allowedHosts": {
+          "default": [],
+          "description": "Extra hosts treated as part of the site (the hosts of the inputs always are).",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "include": {
+          "default": [],
+          "description": "When set, only URLs whose path and query match one of these regular expressions are kept.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "exclude": {
+          "default": [],
+          "description": "URLs whose path and query match one of these regular expressions are skipped.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "maxUrls": {
+          "default": 100000,
+          "description": "Stop adding URLs after this many.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000000
+        },
+        "robots": {
+          "default": "respect",
+          "description": "Respect robots.txt. Use \"ignore\" only for sites you control, such as a locked preview.",
+          "type": "string",
+          "enum": [
+            "respect",
+            "ignore"
+          ]
+        },
+        "respectCrawlDelay": {
+          "default": true,
+          "description": "Slow down to the Crawl-delay in robots.txt when it is longer than http.delayMs.",
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "description": "Settings for the inventory command."
+    },
     "normalize": {
       "default": {},
       "type": "object",

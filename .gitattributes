@@ -1,2 +1,5 @@
 * text=auto eol=lf
 *.gz binary
+
+# Snapshots are compared byte for byte; CSV output uses CRLF line endings.
+test/__snapshots__/** -text
