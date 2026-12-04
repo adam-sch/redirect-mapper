@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { configSchema } from '../../src/config/schema.ts';
 import type { ConfigInput } from '../../src/config/schema.ts';
 import { lowercaseOutsideEscapes } from '../../src/url/encoding.ts';
-import { compileNormalizeOptions, normalizeUrl } from '../../src/url/normalize.ts';
+import { compileNormalizeOptions, normalizeUrl, urlIdentity } from '../../src/url/normalize.ts';
 import type { NormalizeOptions } from '../../src/url/normalize.ts';
 import { pathSegments } from '../../src/url/path.ts';
 
@@ -245,6 +245,17 @@ describe('normalizeUrl properties', () => {
         if (opts.protocol === 'keep') return;
         expect(new URL(normalizeUrl(url, opts)).protocol).toBe(`${opts.protocol}:`);
       }),
+    );
+  });
+
+  it('urlIdentity is idempotent and never changes the normalized key', () => {
+    fc.assert(
+      fc.property(anyUrl, options, (url, opts) => {
+        const identity = urlIdentity(url);
+        expect(urlIdentity(identity)).toBe(identity);
+        expect(normalizeUrl(identity, opts)).toBe(normalizeUrl(url, opts));
+      }),
+      { numRuns: 1000 },
     );
   });
 });

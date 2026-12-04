@@ -1,6 +1,7 @@
 import type { NormalizeConfig } from '../config/schema.ts';
+import { normalizePercentEncoding } from './encoding.ts';
 import { compileNameMatcher } from './patterns.ts';
-import { normalizePath, prepareConfigSegments } from './path.ts';
+import { normalizePath, prepareConfigSegments, removeDotSegments } from './path.ts';
 import type { LocaleRewrite, PathOptions } from './path.ts';
 import { normalizeQuery } from './query.ts';
 import type { QueryOptions } from './query.ts';
@@ -96,5 +97,20 @@ export function toPathKey(input: string | URL, options: NormalizeOptions): strin
 export function withoutFragment(input: string | URL): string {
   const url = new URL(input);
   url.hash = '';
+  return url.href;
+}
+
+/**
+ * A key for "is this the same resource?" that only applies equivalences every
+ * server must honor (RFC 3986): no fragment, normalized percent-encoding and
+ * no dot segments.
+ * Used to de-duplicate requests and detect redirect loops. Unlike
+ * {@link normalizeUrl}, it never changes case, slashes or query parameters.
+ */
+export function urlIdentity(input: string | URL): string {
+  const url = new URL(input);
+  url.hash = '';
+  url.pathname = removeDotSegments(normalizePercentEncoding(url.pathname));
+  url.search = normalizePercentEncoding(url.search);
   return url.href;
 }
