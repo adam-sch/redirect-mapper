@@ -1,5 +1,275 @@
 # redirect-mapper
 
-A CLI for site migrations: inventory old and new URLs, map them, export redirects for your host, and verify them.
+[![CI](https://github.com/adam-sch/redirect-mapper/actions/workflows/ci.yml/badge.svg)](https://github.com/adam-sch/redirect-mapper/actions/workflows/ci.yml)
 
-Work in progress.
+A command-line tool for the riskiest part of a site relaunch: listing every old URL, mapping each one to a new URL, exporting the redirects for your host, and checking that they work.
+
+**Status:** phase 1 of 5. `inventory` and `report` work today. `map`, `export` and `verify` are planned; see the [roadmap](#roadmap). The package is not published to npm yet.
+
+Sample output, generated from the bundled fixture site: [inventory CSV](test/__snapshots__/inventory-old-small.csv), [inventory JSON](test/__snapshots__/inventory-old-small.json), [Markdown report](test/__snapshots__/report-old-small.md).
+
+## Features
+
+- **Inventory from any source.** Reads sitemaps, sitemap indexes (nested too) and gzipped sitemaps, finds a site's sitemaps through robots.txt, or reads URL lists exported from analytics tools (text or CSV).
+- **Finds what the sitemap misses.** With `--crawl-depth`, follows internal links level by level and marks URLs that no sitemap lists.
+- **Records what a migration needs.** For every URL: first status, each redirect hop, final URL and status, content type, `<title>`, first `<h1>` and H1 count, canonical, meta robots, `X-Robots-Tag`, noindex, and a normalized comparison key.
+- **Polite by default.** One limit on requests in flight, a minimum delay per host, robots.txt as [RFC 9309](https://datatracker.ietf.org/doc/html/rfc9309) describes (including `Crawl-delay`), timeouts that cover the body, and retries with exponential backoff that honor `Retry-After`. The default user agent is `redirect-mapper/<version>`, with no contact details.
+- **Streams large sites.** CSV and JSON are written while URLs are fetched, and HTML and sitemaps are parsed as they arrive.
+- **Repeatable output.** Rows come out in input order whatever the concurrency, so two runs can be diffed ([ADR 1](docs/adr/0001-deterministic-output-order.md)).
+- **Configurable URL normalization.** Lowercase, trailing-slash policy, index files, percent-encoding, tracking parameters (drop list or allowlist), locale-prefix rewrites, protocol and host aliases. Property-based tests check that normalizing twice gives the same result as once.
+- **Made for CI.** `--fail-on` turns findings such as 5xx responses or redirect loops into exit code 1.
+- **A Markdown report** of an inventory: redirect chains, temporary redirects, errors, noindex pages, canonical mismatches, sitemap problems, missing and duplicate titles, and URLs that collapse to one key.
+
+## Quick start
+
+Requires Node.js 22.18 or later and pnpm 10.
+
+```sh
+git clone https://github.com/adam-sch/redirect-mapper.git
+cd redirect-mapper
+pnpm install
+pnpm build
+node dist/cli.js --help
+```
+
+Try it against the local fixture site, a fictional company called Acme Cloud with about 1,200 URLs and deliberate problems ([fixtures/acme-cloud](fixtures/acme-cloud/README.md)):
+
+```sh
+pnpm fixtures --site old --port 4100 &
+node dist/cli.js inventory http://127.0.0.1:4100/sitemap.xml --crawl-depth 2 --delay 0
+node dist/cli.js report inventory.json --out report.md
+kill %1   # stop the fixture server
+```
+
+`--delay 0` is only for local fixtures. Keep the default delay for real sites.
+
+No environment variables are used.
+
+## Commands
+
+### `inventory <inputs...>`
+
+```sh
+redirect-mapper inventory https://www.example.com/sitemap.xml
+redirect-mapper inventory https://www.example.com/ --crawl-depth 2
+redirect-mapper inventory top-pages.csv --base https://www.example.com --csv old.csv
+redirect-mapper inventory sitemap.xml --fail-on 5xx,loop --json -
+```
+
+Inputs are detected automatically (override with `--type sitemap|site|list`):
+
+| Input                                                  | Read as                                                                                                                                                                                                    |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| URL ending in `.xml` or `.gz`, or containing `sitemap` | Sitemap or sitemap index                                                                                                                                                                                   |
+| Any other URL                                          | Site: sitemaps from robots.txt `Sitemap:` lines, else `/sitemap.xml`. The URL itself is also inventoried.                                                                                                  |
+| Local `.xml` or `.gz` file                             | Sitemap file                                                                                                                                                                                               |
+| Any other local file                                   | URL list. `.csv` files use a `url`, `address`, `loc`, `page`, `page path` or `landing page` column, or the first column. Other files have one URL per line; `#` starts a comment. `--base` resolves paths. |
+
+| Option                  | Default                     | Meaning                                                                                              |
+| ----------------------- | --------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `--csv <file>`          | `inventory.csv`             | CSV output. `-` writes to stdout.                                                                    |
+| `--json <file>`         | `inventory.json`            | JSON output. `-` writes to stdout. Given only one of `--csv` and `--json`, only that one is written. |
+| `-d, --crawl-depth <n>` | `0`                         | Follow internal links this many levels deep.                                                         |
+| `--concurrency <n>`     | `4`                         | Most requests in flight.                                                                             |
+| `--delay <ms>`          | `250`                       | Minimum time between request starts to one host.                                                     |
+| `--timeout <ms>`        | `15000`                     | Timeout per request, including the body.                                                             |
+| `--retries <n>`         | `2`                         | Retries after network errors, timeouts, and 408, 425, 429, 500, 502, 503 or 504 responses.           |
+| `--user-agent <ua>`     | `redirect-mapper/<version>` | Its product token selects the robots.txt group.                                                      |
+| `--ignore-robots`       |                             | Skip robots.txt rules. Only for sites you control.                                                   |
+| `--max-urls <n>`        | `100000`                    | Stop adding URLs after this many.                                                                    |
+| `--include <regex>`     |                             | Keep only URLs whose path and query match. Repeatable.                                               |
+| `--exclude <regex>`     |                             | Skip URLs whose path and query match. Repeatable.                                                    |
+| `--fail-on <list>`      |                             | See [exit codes](#exit-codes).                                                                       |
+| `--base <url>`          |                             | Resolve paths in URL lists against this origin.                                                      |
+
+Redirects are followed hop by hop on the site's hosts (the hosts of the inputs plus `inventory.allowedHosts`). A redirect to another host is recorded but not followed. Each hop is checked against robots.txt.
+
+#### Output
+
+One row (CSV) or object (JSON) per URL:
+
+| CSV column                               | Meaning                                                                                                                                                                          |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `url`                                    | The URL as listed or linked, without its fragment                                                                                                                                |
+| `normalized_url`                         | Comparison key from the `normalize` settings                                                                                                                                     |
+| `source`                                 | `sitemap`, `list`, `seed` (a site URL given as input) or `crawl`                                                                                                                 |
+| `in_sitemap`                             | Whether a loaded sitemap lists the URL                                                                                                                                           |
+| `depth`, `found_on`                      | Link depth, and the sitemap, list or page where the URL was found                                                                                                                |
+| `lastmod`                                | From the sitemap                                                                                                                                                                 |
+| `outcome`                                | `ok`, `client_error`, `server_error`, `other`, `redirect_external`, `redirect_loop`, `too_many_redirects`, `invalid_redirect`, `robots_disallowed`, `timeout` or `network_error` |
+| `status`                                 | Status of the first response                                                                                                                                                     |
+| `final_url`, `final_status`              | Where the redirects ended                                                                                                                                                        |
+| `redirect_count`, `redirect_chain`       | Hops, as `301 https://… -> 308 https://…`                                                                                                                                        |
+| `content_type`                           | Media type of the final response                                                                                                                                                 |
+| `title`, `h1`, `h1_count`, `canonical`   | From the final HTML page                                                                                                                                                         |
+| `meta_robots`, `x_robots_tag`, `noindex` | Indexing directives                                                                                                                                                              |
+| `response_ms`                            | Time spent on this URL, redirects and retries included                                                                                                                           |
+| `error`                                  | Details for errors and disallowed URLs                                                                                                                                           |
+
+The JSON file has the same records (with redirect hops as objects) plus the effective config, every sitemap loaded or failed, robots.txt results per origin, and a summary. CSV cells that start with `=`, `+`, `-` or `@` get a leading `'`, so spreadsheet apps do not run page titles as formulas.
+
+### `report <inventory.json>`
+
+```sh
+redirect-mapper report inventory.json > report.md
+redirect-mapper report inventory.json --out report.md --limit 100 --fail-on chain
+```
+
+Writes a Markdown summary of an inventory: counts by outcome, source and content type, redirect chains, temporary redirects, broken and external redirects, 4xx and 5xx responses, timeouts, noindex pages, canonicals that point elsewhere, URLs disallowed by robots.txt, sitemap problems, sitemap URLs that do not answer 200 directly, URLs missing from sitemaps, missing and duplicate titles, missing and repeated H1s, and URLs that collapse to the same normalized key. Tables show at most `--limit` rows (default 50). The report depends only on the inventory file, so it can be committed and diffed.
+
+### `config`
+
+`redirect-mapper config` prints the effective config (defaults merged with your file) as JSON. `config --schema` prints the JSON Schema.
+
+### Exit codes
+
+| Code | Meaning                                                                    |
+| ---- | -------------------------------------------------------------------------- |
+| `0`  | Finished, and nothing matched `--fail-on`                                  |
+| `1`  | Finished, but at least one `--fail-on` condition matched                   |
+| `2`  | Usage error: bad arguments, invalid config file or invalid inventory file  |
+| `3`  | Could not finish: input unreachable, no URLs found, or output not writable |
+
+`--fail-on` takes a comma-separated list: `error` (timeouts, network errors, loops, too many redirects, redirects without a valid `Location`), `loop`, `4xx`, `5xx`, `redirect` (any redirect), `chain` (two or more hops), `noindex`, `sitemap` (a sitemap failed to load). For example, to fail a pipeline when a sitemap lists URLs that redirect or error:
+
+```sh
+redirect-mapper inventory https://staging.example.com/sitemap.xml --fail-on redirect,4xx,5xx,error --csv - > /dev/null
+```
+
+## Configuration
+
+Settings come from, in order of precedence: command-line flags, then `redirect-mapper.config.json` in the working directory (or the file passed with `--config`), then defaults. Unknown keys are rejected so typos fail loudly. Add `"$schema"` for editor autocomplete: `./node_modules/redirect-mapper/config.schema.json` once installed from npm, or [`config.schema.json`](config.schema.json) in this repo.
+
+```json
+{
+  "$schema": "./config.schema.json",
+  "http": { "concurrency": 4, "delayMs": 250 },
+  "inventory": { "crawlDepth": 2, "exclude": ["^/search", "^/internal/"] },
+  "normalize": {
+    "localePrefixes": { "/de/": "/de-de/" },
+    "protocol": "https",
+    "hostAliases": { "acme-cloud.example": "www.acme-cloud.example" }
+  }
+}
+```
+
+A tested example is in [examples/redirect-mapper.config.json](examples/redirect-mapper.config.json).
+
+| Key                             | Default                                                   | Meaning                                                                                                                  |
+| ------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `http.userAgent`                | `redirect-mapper/<version>`                               | User-Agent header                                                                                                        |
+| `http.concurrency`              | `4`                                                       | Most requests in flight (1 to 64)                                                                                        |
+| `http.delayMs`                  | `250`                                                     | Minimum time between request starts to one host                                                                          |
+| `http.timeoutMs`                | `15000`                                                   | Timeout per request, including the body                                                                                  |
+| `http.retries`                  | `2`                                                       | Retries after network errors, timeouts, and 408, 425, 429, 500, 502, 503 or 504 responses                                |
+| `http.retryBaseDelayMs`         | `500`                                                     | Backoff base: attempt _n_ waits between half and all of `base × 2ⁿ`, capped at 30 s. `Retry-After` wins, capped at 60 s. |
+| `http.maxRedirects`             | `10`                                                      | Hops followed before `too_many_redirects`                                                                                |
+| `http.maxBodyBytes`             | `5242880`                                                 | Most bytes of an HTML page read                                                                                          |
+| `inventory.crawlDepth`          | `0`                                                       | Link depth to follow                                                                                                     |
+| `inventory.allowedHosts`        | `[]`                                                      | Extra hosts treated as part of the site                                                                                  |
+| `inventory.include` / `exclude` | `[]`                                                      | Regular expressions matched against path and query                                                                       |
+| `inventory.maxUrls`             | `100000`                                                  | Most URLs added                                                                                                          |
+| `inventory.robots`              | `"respect"`                                               | `"respect"` or `"ignore"`                                                                                                |
+| `inventory.respectCrawlDelay`   | `true`                                                    | Slow down to robots.txt `Crawl-delay` when it is longer than `http.delayMs`                                              |
+| `normalize.lowercase`           | `true`                                                    | Lowercase the path (outside percent-escapes)                                                                             |
+| `normalize.trailingSlash`       | `"strip"`                                                 | `"strip"`, `"add"` (skips paths that look like files) or `"keep"`                                                        |
+| `normalize.indexFiles`          | `index.html`, `index.htm`, `index.php`, `default.aspx`    | File names removed from the end of a path                                                                                |
+| `normalize.collapseSlashes`     | `true`                                                    | Turn `//` into `/` in the path                                                                                           |
+| `normalize.query.allow`         | `null`                                                    | When set, keep only these parameters (`*` is a wildcard)                                                                 |
+| `normalize.query.drop`          | `utm_*`, `gclid`, `fbclid`, `msclkid` and other click IDs | Parameters removed when `allow` is not set                                                                               |
+| `normalize.query.sort`          | `true`                                                    | Sort parameters by name, keeping repeated names in order                                                                 |
+| `normalize.localePrefixes`      | `{}`                                                      | Prefix rewrites such as `{"/de/": "/de-de/"}` or `{"/en/": "/"}`                                                         |
+| `normalize.protocol`            | `"keep"`                                                  | `"keep"`, `"https"` or `"http"`                                                                                          |
+| `normalize.hostAliases`         | `{}`                                                      | Hosts rewritten to a canonical host                                                                                      |
+
+Normalization only builds the comparison key in `normalized_url`; requests always use the URL as found. Fragments and credentials are always dropped from the key, and the schema rejects locale and host rules that would make normalizing twice give a different result.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  input["Inputs<br/>sitemap, site URL, URL list"] --> sources[Sources]
+  sources -->|robots.txt Sitemap lines| sitemaps["Sitemap loader<br/>gzip, nested indexes"]
+  sitemaps --> queue["Queue<br/>one level at a time"]
+  sources --> queue
+  queue --> inspect["Inspect URL<br/>robots check, redirect hops"]
+  inspect --> client["HTTP client<br/>concurrency, delay, timeout, retry"]
+  inspect --> html["HTML extractor<br/>title, H1, canonical, robots, links"]
+  html -->|links, when crawling| queue
+  inspect --> ordered[Ordered writer]
+  ordered --> csv[CSV stream]
+  ordered --> json[JSON stream]
+  json --> report[report: Markdown]
+```
+
+| Directory             | Contents                                                           |
+| --------------------- | ------------------------------------------------------------------ |
+| `src/cli`             | Commands, option parsing and exit codes                            |
+| `src/config`          | zod schema, loader and JSON Schema generation                      |
+| `src/http`            | HTTP client, per-host delay, retry and backoff                     |
+| `src/robots`          | robots.txt cache                                                   |
+| `src/sitemap`         | Streaming sitemap parser and loader                                |
+| `src/html`            | Streaming HTML field extractor                                     |
+| `src/inventory`       | Input sources, URL inspection, the crawl loop, records and summary |
+| `src/output`          | Streaming CSV and JSON writers                                     |
+| `src/report`          | Inventory analysis and Markdown rendering                          |
+| `src/url`             | Normalization helpers                                              |
+| `fixtures/acme-cloud` | Local fixture sites used by the tests                              |
+
+Key decisions:
+
+1. [Deterministic output order](docs/adr/0001-deterministic-output-order.md)
+2. [One streaming parser for HTML and sitemaps](docs/adr/0002-one-streaming-parser.md)
+3. [How robots.txt failures are handled](docs/adr/0003-robots-txt-failures.md)
+4. [TypeScript 7 for builds, TypeScript 6 for linting](docs/adr/0004-typescript-7-and-6.md)
+
+## Dependencies
+
+Runtime dependencies are kept to six. HTTP, gzip and streams come from Node itself (`fetch`, `node:zlib`, `node:stream`). Sizes are the unpacked sizes npm reports for each package alone.
+
+| Package                                                      | Why                                                                                                                                                                                                                                                                    |
+| ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [commander](https://www.npmjs.com/package/commander)         | Subcommands, help text and option parsing, with no dependencies of its own (207 KB).                                                                                                                                                                                   |
+| [zod](https://www.npmjs.com/package/zod)                     | Validates the config file and inventory JSON where they enter the tool, with readable errors, and generates `config.schema.json`. One schema gives the types, the validation and the editor schema. It is the largest dependency (6.1 MB).                             |
+| [htmlparser2](https://www.npmjs.com/package/htmlparser2)     | A streaming parser used for both HTML and sitemap XML, so neither is held in memory as a tree. It replaces a separate XML parser such as fast-xml-parser ([ADR 2](docs/adr/0002-one-streaming-parser.md)) (235 KB, plus four small dependencies from the same author). |
+| [p-limit](https://www.npmjs.com/package/p-limit)             | The global limit on requests in flight (16 KB, one dependency).                                                                                                                                                                                                        |
+| [robots-parser](https://www.npmjs.com/package/robots-parser) | robots.txt matching: wildcards, `$`, Allow/Disallow precedence, user-agent groups, `Crawl-delay` and `Sitemap` lines, with no dependencies (72 KB).                                                                                                                    |
+| [csv-parse](https://www.npmjs.com/package/csv-parse)         | Reads URL lists exported from analytics and crawling tools, which come with byte-order marks, quoted fields and varying columns (1.6 MB, several builds; no dependencies). Writing CSV takes a few lines in `src/output/csv.ts`, so there is no writer dependency.     |
+
+Development tools: TypeScript 7 for `tsc` and the TypeScript 6 API for typescript-eslint ([ADR 4](docs/adr/0004-typescript-7-and-6.md)), ESLint with typescript-eslint's strict type-checked rules, Prettier, Vitest (with Vite), fast-check for property-based tests, and `@types/node` 22 to match the oldest supported Node.js.
+
+## Development
+
+```sh
+pnpm install
+pnpm check        # typecheck, lint, format check, tests, build
+pnpm test:watch
+pnpm test:perf    # inventories 10,000 generated URLs
+pnpm fixtures --site old|new|large [--scale full|small] [--port 4100]
+pnpm schema       # regenerate config.schema.json after changing the config schema
+```
+
+Sources are TypeScript run directly by Node (type stripping) for scripts and fixtures, and compiled to `dist/` for the CLI.
+
+## Tests and CI
+
+The tests run against local fixture servers ([fixtures/acme-cloud](fixtures/acme-cloud/README.md)), never the internet. The old fixture site includes redirect chains, a loop, a 12-hop chain, case mismatches, pages missing from the sitemap, noindex pages (meta tag and header), flaky, rate-limited and slow pages, a redirect without a `Location`, robots.txt rules, and plain, gzipped, nested, cyclic and broken sitemaps. A new version of the site, with a different URL structure, is ready for the `map` phase.
+
+- **Unit and integration tests** (Vitest, 166 tests): the HTTP client never exceeds its concurrency, spaces requests by the delay, sends the user agent and retries correctly; robots.txt handling follows RFC 9309; no disallowed URL is ever requested; every trap shows up with the right outcome; output order does not depend on concurrency.
+- **Snapshot tests** of the inventory CSV and JSON and the Markdown report, kept as reviewable files in [`test/__snapshots__`](test/__snapshots__).
+- **Property-based tests** (fast-check) for URL normalization: normalizing twice equals normalizing once, the output is already in WHATWG URL form, and each rule holds, across generated URLs and option sets. They found two real bugs during development (see the history of `src/url/path.ts`).
+- **Performance test** with 10,000 generated URLs. On a shared 2-CPU container, the inventory took 5.1 to 6.1 s over four runs with concurrency 16 and no delay, peaking at 128 to 145 MB of heap, and 10,000 `normalizeUrl` calls took 63 to 159 ms. The CI budgets are loose (90 s and 400 MB) so they only catch accidental quadratic behavior or buffering.
+
+GitHub Actions runs typecheck, lint and format check, then tests, build and a smoke test of the built CLI on Node 22, 24 and 26, and the performance test, on every pull request and on pushes to `main`.
+
+## Roadmap
+
+- [x] [Phase 1](https://github.com/adam-sch/redirect-mapper/issues/1): `inventory` and `report`, fixture server, CI
+- [ ] [Phase 2](https://github.com/adam-sch/redirect-mapper/issues/2): `map`: exact, normalized, slug, path-rule and title matching, with confidence scores and manual overrides
+- [ ] [Phase 3](https://github.com/adam-sch/redirect-mapper/issues/3): `export` for Next.js, Vercel, Netlify, Cloudflare, nginx, Apache and CSV, with host limits
+- [ ] [Phase 4](https://github.com/adam-sch/redirect-mapper/issues/4): `verify` against a live or preview site, and a GitHub Action
+- [ ] [Phase 5](https://github.com/adam-sch/redirect-mapper/issues/5): a full migration walkthrough and a release
+
+## License
+
+[MIT](LICENSE)
