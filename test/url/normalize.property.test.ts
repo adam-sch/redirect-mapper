@@ -29,6 +29,7 @@ const trickySegment = fc.constantFrom(
   'en',
   'gb',
   'en-gb',
+  'old',
   'Products',
   'Edge-Cache',
   'a.pdf',
@@ -102,8 +103,8 @@ const anyUrl = fc.oneof(
 );
 
 const localePath = fc
-  .array(fc.constantFrom('de', 'DE', 'de-de', 'en', 'gb', 'en-gb', 'fr', 'index.html'), {
-    maxLength: 2,
+  .array(fc.constantFrom('de', 'DE', 'de-de', 'en', 'gb', 'en-gb', 'fr', 'old', 'index.html'), {
+    maxLength: 3,
   })
   .map((segments) => `/${segments.join('/')}${segments.length > 0 ? '/' : ''}`);
 
@@ -123,7 +124,7 @@ const normalizeInput: fc.Arbitrary<NormalizeInput> = fc.record({
     drop: fc.subarray(['utm_*', 'gclid', 'fbclid', 'hsa_*', 'ref', 'b']),
     sort: fc.boolean(),
   }),
-  localePrefixes: fc.dictionary(localePath, localePath, { maxKeys: 3 }),
+  localePrefixes: fc.dictionary(localePath, localePath, { maxKeys: 4 }),
   protocol: fc.constantFrom('keep', 'https', 'http'),
   hostAliases: fc.dictionary(hostName, hostName, { maxKeys: 2 }),
 });

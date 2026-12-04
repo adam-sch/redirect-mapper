@@ -134,21 +134,34 @@ function checkLocalePrefixes(
     if (entry.toSegments.some((segment) => indexFiles.has(segment.toLowerCase()))) {
       ctx.addIssue({ code: 'custom', path, message: 'target prefix cannot contain an index file' });
     }
+    // A non-empty target must not overlap any source, or the rewritten path
+    // could be rewritten again. (Empty targets strip a prefix and are fine:
+    // rewrites repeat until none applies, and each one shortens the path.)
+    if (entry.toSegments.length === 0) continue;
     for (const other of entries) {
-      const prefix = other.fromSegments;
-      const matches =
-        prefix.length > 0 &&
-        prefix.length <= entry.toSegments.length &&
-        prefix.every((segment, index) => entry.toSegments[index] === segment);
-      if (matches) {
+      if (other.fromSegments.length === 0) continue;
+      if (isSegmentPrefix(other.fromSegments, entry.toSegments)) {
         ctx.addIssue({
           code: 'custom',
           path,
           message: `target "${entry.to}" starts with source "${other.from}", so the rewrite would apply again`,
         });
+      } else if (isSegmentPrefix(entry.toSegments, other.fromSegments)) {
+        ctx.addIssue({
+          code: 'custom',
+          path,
+          message: `source "${other.from}" starts with target "${entry.to}", so the rewrite could apply again`,
+        });
       }
     }
   }
+}
+
+function isSegmentPrefix(prefix: readonly string[], segments: readonly string[]): boolean {
+  return (
+    prefix.length <= segments.length &&
+    prefix.every((segment, index) => segments[index] === segment)
+  );
 }
 
 function parseHost(value: string): URL | null {

@@ -41,6 +41,16 @@ describe('parseConfig', () => {
     expect(() =>
       parseConfig({ normalize: { localePrefixes: { '/de/': '/at/', '/at/': '/de-at/' } } }),
     ).toThrow(/would apply again/);
+    expect(() =>
+      parseConfig({
+        normalize: { localePrefixes: { '/de/': '/de-de/', '/de-de/old/': '/de-de/' } },
+      }),
+    ).toThrow(/could apply again/);
+    expect(() =>
+      parseConfig({
+        normalize: { localePrefixes: { '/en/': '/', '/en-us/': '/', '/de/': '/de-de/' } },
+      }),
+    ).not.toThrow();
   });
 
   it('rejects a locale rewrite of the root path', () => {

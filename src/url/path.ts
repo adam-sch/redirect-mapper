@@ -13,7 +13,7 @@ export interface PathOptions {
   /** Lowercased file names that are removed from the end of a path. */
   readonly indexFiles: ReadonlySet<string>;
   readonly collapseSlashes: boolean;
-  /** Sorted longest `from` first; at most one rewrite is applied. */
+  /** Sorted longest `from` first. */
   readonly localePrefixes: readonly LocaleRewrite[];
 }
 
@@ -59,7 +59,7 @@ function popTrailingEmpty(segments: string[]): boolean {
  * 2. optional lowercase (outside escapes)
  * 3. optional collapse of empty segments (`//`)
  * 4. removal of trailing index files such as `index.html`
- * 5. at most one locale-prefix rewrite
+ * 5. locale-prefix rewrites
  * 6. the trailing-slash policy
  */
 export function normalizePath(pathname: string, options: PathOptions): string {
@@ -81,10 +81,17 @@ export function normalizePath(pathname: string, options: PathOptions): string {
     }
   }
 
-  const rewrite = options.localePrefixes.find((candidate) =>
-    startsWithSegments(segments, candidate.from),
-  );
-  if (rewrite) segments = [...rewrite.to, ...segments.slice(rewrite.from.length)];
+  // Rewrites repeat until none applies, so removing a prefix ("/en/" to "/")
+  // also handles what it exposes. The config schema guarantees this ends: a
+  // rewrite to a non-empty target never matches again, and a rewrite to an
+  // empty target always makes the path shorter.
+  for (let guard = segments.length + 1; guard > 0; guard--) {
+    const rewrite = options.localePrefixes.find((candidate) =>
+      startsWithSegments(segments, candidate.from),
+    );
+    if (!rewrite) break;
+    segments = [...rewrite.to, ...segments.slice(rewrite.from.length)];
+  }
 
   if (segments.length === 0) return '/';
   const joined = `/${segments.join('/')}`;

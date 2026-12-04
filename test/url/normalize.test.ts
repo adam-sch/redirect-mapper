@@ -124,6 +124,14 @@ describe('normalizeUrl options', () => {
     expect(normalizeUrl('https://a.example/design/', options)).toBe('https://a.example/design');
   });
 
+  it('keeps rewriting while a prefix removal exposes another prefix', () => {
+    const options = normalizeOptions({
+      localePrefixes: { '/en/': '/', '/gb/': '/', '/de/': '/de-de/' },
+    });
+    expect(normalizeUrl('https://a.example/en/en/x', options)).toBe('https://a.example/x');
+    expect(normalizeUrl('https://a.example/gb/de/x', options)).toBe('https://a.example/de-de/x');
+  });
+
   it('uses the longest matching locale prefix', () => {
     const options = normalizeOptions({ localePrefixes: { '/en/': '/', '/en/gb/': '/en-gb/' } });
     expect(normalizeUrl('https://a.example/en/gb/pricing', options)).toBe(
