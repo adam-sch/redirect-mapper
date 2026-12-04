@@ -1,0 +1,204 @@
+import { z } from 'zod';
+import { prepareConfigSegments } from '../url/path.ts';
+import { DEFAULT_USER_AGENT } from '../version.ts';
+import { DEFAULT_INDEX_FILES, DEFAULT_TRACKING_PARAMS } from './defaults.ts';
+
+const httpSchema = z
+  .strictObject({
+    userAgent: z
+      .string()
+      .trim()
+      .min(1)
+      .default(DEFAULT_USER_AGENT)
+      .describe(
+        'User-Agent header sent with every request. The product token is used for robots.txt.',
+      ),
+    concurrency: z
+      .int()
+      .min(1)
+      .max(64)
+      .default(4)
+      .describe('Maximum number of requests in flight at once.'),
+    delayMs: z
+      .int()
+      .min(0)
+      .max(60_000)
+      .default(250)
+      .describe('Minimum time between the start of two requests to the same host.'),
+    timeoutMs: z
+      .int()
+      .min(100)
+      .max(300_000)
+      .default(15_000)
+      .describe('Timeout for one request, including reading the body.'),
+    retries: z
+      .int()
+      .min(0)
+      .max(10)
+      .default(2)
+      .describe('Retries after a network error, timeout, 429 or 5xx response.'),
+    retryBaseDelayMs: z
+      .int()
+      .min(0)
+      .max(60_000)
+      .default(500)
+      .describe('Base delay for exponential backoff between retries. Retry-After is honored.'),
+    maxRedirects: z
+      .int()
+      .min(0)
+      .max(50)
+      .default(10)
+      .describe('Redirect hops to follow before giving up.'),
+    maxBodyBytes: z
+      .int()
+      .min(1024)
+      .max(512 * 1024 * 1024)
+      .default(5 * 1024 * 1024)
+      .describe('Largest response body read for HTML pages. Longer bodies are truncated.'),
+  })
+  .describe('How requests are made. These settings keep the tool polite to servers.');
+
+const normalizeSchema = z
+  .strictObject({
+    lowercase: z.boolean().default(true).describe('Lowercase the path (outside percent-escapes).'),
+    trailingSlash: z
+      .enum(['strip', 'add', 'keep'])
+      .default('strip')
+      .describe(
+        'Remove or add a trailing slash, or keep it as found. "add" skips paths that look like files.',
+      ),
+    indexFiles: z
+      .array(
+        z
+          .string()
+          .min(1)
+          .regex(/^[^/]+$/, 'must be a file name without slashes'),
+      )
+      .default([...DEFAULT_INDEX_FILES])
+      .describe('File names removed from the end of a path, such as index.html.'),
+    collapseSlashes: z
+      .boolean()
+      .default(true)
+      .describe('Collapse repeated slashes (//) in the path.'),
+    query: z
+      .strictObject({
+        allow: z
+          .array(z.string().min(1))
+          .nullable()
+          .default(null)
+          .describe('When set, keep only these query parameters. "*" is a wildcard.'),
+        drop: z
+          .array(z.string().min(1))
+          .default([...DEFAULT_TRACKING_PARAMS])
+          .describe('Query parameters to remove when "allow" is not set. "*" is a wildcard.'),
+        sort: z.boolean().default(true).describe('Sort query parameters by name.'),
+      })
+      .prefault({}),
+    localePrefixes: z
+      .record(z.string().min(1), z.string().min(1))
+      .default({})
+      .describe('Locale prefix rewrites, for example {"/de/": "/de-de/"}.'),
+    protocol: z
+      .enum(['keep', 'https', 'http'])
+      .default('keep')
+      .describe('Force one protocol in normalized URLs.'),
+    hostAliases: z
+      .record(z.string().min(1), z.string().min(1))
+      .default({})
+      .describe(
+        'Hosts rewritten to a canonical host, for example {"acme.example": "www.acme.example"}.',
+      ),
+  })
+  .superRefine((value, ctx) => {
+    checkLocalePrefixes(value, ctx);
+    checkHostAliases(value, ctx);
+  })
+  .describe('Rules for turning URLs into comparison keys. The original URL is always kept too.');
+
+function checkLocalePrefixes(
+  value: { lowercase: boolean; indexFiles: string[]; localePrefixes: Record<string, string> },
+  ctx: z.RefinementCtx,
+): void {
+  const indexFiles = new Set(value.indexFiles.map((name) => name.toLowerCase()));
+  const entries = Object.entries(value.localePrefixes).map(([from, to]) => ({
+    from,
+    to,
+    fromSegments: prepareConfigSegments(from, value.lowercase),
+    toSegments: prepareConfigSegments(to, value.lowercase),
+  }));
+  for (const entry of entries) {
+    const path = ['localePrefixes', entry.from];
+    if (entry.fromSegments.length === 0) {
+      ctx.addIssue({ code: 'custom', path, message: 'source prefix cannot be the root path' });
+    }
+    if (entry.toSegments.some((segment) => indexFiles.has(segment.toLowerCase()))) {
+      ctx.addIssue({ code: 'custom', path, message: 'target prefix cannot contain an index file' });
+    }
+    for (const other of entries) {
+      const prefix = other.fromSegments;
+      const matches =
+        prefix.length > 0 &&
+        prefix.length <= entry.toSegments.length &&
+        prefix.every((segment, index) => entry.toSegments[index] === segment);
+      if (matches) {
+        ctx.addIssue({
+          code: 'custom',
+          path,
+          message: `target "${entry.to}" starts with source "${other.from}", so the rewrite would apply again`,
+        });
+      }
+    }
+  }
+}
+
+function parseHost(value: string): URL | null {
+  try {
+    const url = new URL(`http://${value}`);
+    return url.pathname === '/' && url.search === '' && url.hash === '' ? url : null;
+  } catch {
+    return null;
+  }
+}
+
+function checkHostAliases(
+  value: { hostAliases: Record<string, string> },
+  ctx: z.RefinementCtx,
+): void {
+  const aliases = new Set<string>();
+  for (const [alias, target] of Object.entries(value.hostAliases)) {
+    const aliasUrl = parseHost(alias);
+    const targetUrl = parseHost(target);
+    if (!aliasUrl)
+      ctx.addIssue({ code: 'custom', path: ['hostAliases', alias], message: 'not a valid host' });
+    if (!targetUrl)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['hostAliases', alias],
+        message: `"${target}" is not a valid host`,
+      });
+    if (aliasUrl) aliases.add(aliasUrl.host);
+  }
+  for (const [alias, target] of Object.entries(value.hostAliases)) {
+    const targetUrl = parseHost(target);
+    if (targetUrl && (aliases.has(targetUrl.host) || aliases.has(targetUrl.hostname))) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['hostAliases', alias],
+        message: `target "${target}" is itself an alias`,
+      });
+    }
+  }
+}
+
+export const configSchema = z
+  .strictObject({
+    $schema: z.string().optional().describe('Path or URL of the JSON Schema, for editor support.'),
+    http: httpSchema.prefault({}),
+    normalize: normalizeSchema.prefault({}),
+  })
+  .describe('redirect-mapper configuration file.');
+
+export type ConfigInput = z.input<typeof configSchema>;
+export type Config = z.output<typeof configSchema>;
+export type HttpConfig = Config['http'];
+export type NormalizeConfig = Config['normalize'];
