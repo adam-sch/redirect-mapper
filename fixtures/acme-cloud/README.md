@@ -71,4 +71,4 @@ Sitemap traps: `/sitemap.xml` is an index that points to plain, gzipped (`.xml.g
 
 ## Server options
 
-`startFixtureServer()` in `server.ts` also accepts `robots: 'missing' | 'unreachable' | 'disallow-all'` and `crawlDelay` to test robots.txt handling, and records every request (`requests`) and the highest number of requests in flight (`maxInFlight()`), so tests can check that the CLI stays polite.
+`startFixtureServer()` in `server.ts` also accepts `robots: 'missing' | 'unreachable' | 'disallow-all' | 'redirect-loop'` and `crawlDelay` to test robots.txt handling, and records every request (`requests`) and the highest number of requests in flight (`maxInFlight()`), so tests can check that the CLI stays polite.

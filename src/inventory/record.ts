@@ -1,3 +1,6 @@
+/** Bumped when the JSON output changes in a way readers must know about. */
+export const INVENTORY_FORMAT_VERSION = 1;
+
 export type UrlSource = 'sitemap' | 'list' | 'seed' | 'crawl';
 
 /**

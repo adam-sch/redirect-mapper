@@ -22,14 +22,12 @@ import { normalizeQuery } from '../url/query.ts';
 import { TOOL_NAME, VERSION } from '../version.ts';
 import { inspectUrl } from './inspect.ts';
 import type { InspectContext, Inspection } from './inspect.ts';
-import { CSV_COLUMNS, toCsvValues } from './record.ts';
+import { CSV_COLUMNS, INVENTORY_FORMAT_VERSION, toCsvValues } from './record.ts';
 import type { InventoryRecord, UrlSource } from './record.ts';
 import { classifyInput, readUrlList } from './sources.ts';
 import type { InputType } from './sources.ts';
 import { SummaryBuilder, errorCount } from './summary.ts';
 import type { InventorySummary } from './summary.ts';
-
-export const INVENTORY_FORMAT_VERSION = 1;
 
 export interface InventoryOptions {
   readonly inputs: readonly string[];

@@ -255,6 +255,23 @@ describe('inventory command', () => {
     expect(csv.startsWith('url,normalized_url,source')).toBe(true);
   });
 
+  it('exits with 3 when the output cannot be written', async () => {
+    const dir = await tempDir();
+    await writeFile(path.join(dir, 'blocker'), '');
+    const io = captureIo(dir);
+    const args = [
+      'inventory',
+      server().url('/sitemap.xml'),
+      '--csv',
+      'blocker/out.csv',
+      '--include',
+      '^/legal/',
+      '-q',
+    ];
+    expect(await run(args, io)).toBe(ExitCode.Failure);
+    expect(io.err()).toMatch(/error: Cannot write blocker\/out\.csv/);
+  });
+
   it('rejects unknown --fail-on conditions as a usage error', async () => {
     const io = captureIo(await tempDir());
     expect(await run(['inventory', server().url('/sitemap.xml'), '--fail-on', 'typo'], io)).toBe(
