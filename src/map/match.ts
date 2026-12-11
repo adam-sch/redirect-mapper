@@ -340,9 +340,13 @@ function joinNotes(...notes: (string | null)[]): string | null {
   return present.length === 0 ? null : present.join('; ');
 }
 
+/** What went wrong with the old URL itself, if anything. */
 function oldStatusNote(page: Page): string | null {
   if (page.status !== null && page.status >= 400) {
     return `old URL answered ${String(page.status)}`;
+  }
+  if (page.outcome !== null && page.outcome !== 'ok' && page.outcome !== 'redirect_external') {
+    return `old URL: ${page.outcome.replaceAll('_', ' ')}`;
   }
   return null;
 }
@@ -518,7 +522,7 @@ export function mapPages(
         page,
         keys,
         reason: result.reason,
-        note: joinNotes(result.note, viaRedirect),
+        note: joinNotes(oldStatusNote(page), result.note, viaRedirect),
       });
       continue;
     }

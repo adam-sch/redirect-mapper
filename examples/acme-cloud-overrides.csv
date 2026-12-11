@@ -1,0 +1,4 @@
+old_url,new_url,reason
+/company/,/about,Company section merged into About
+/company/about-us,/about,Company section merged into About
+/products/edge-cache,/platform/content-delivery,Product renamed

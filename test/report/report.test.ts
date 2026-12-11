@@ -9,6 +9,8 @@ import { useTempDirs } from '../helpers/temp.ts';
 // The inventory snapshot is a real inventory of the small fixture site, so it
 // doubles as report input and keeps this test independent of the network.
 const INVENTORY = path.resolve(import.meta.dirname, '../__snapshots__/inventory-old-small.json');
+// Written by test/map/fixture.test.ts from the old and new fixture sites.
+const MAP = path.resolve(import.meta.dirname, '../__snapshots__/map-small.json');
 const tempDir = useTempDirs();
 
 describe('report command', () => {
@@ -62,6 +64,41 @@ describe('report command', () => {
       ExitCode.Findings,
     );
     expect(io.err()).toContain('--fail-on chain: 3 found');
+  });
+
+  it('renders a mapping report from map JSON', async () => {
+    const io = captureIo(await tempDir());
+    expect(await run(['report', MAP], io)).toBe(ExitCode.Ok);
+    const report = io.out();
+    await expect(report).toMatchFileSnapshot('../__snapshots__/report-map-small.md');
+    for (const text of [
+      '# Mapping report',
+      '| Mapped | 69 | 75.8% |',
+      '| Title or H1 similarity (`title`) | similarity × 0.85 | 8 |',
+      '## Needs review (3)',
+      '## Unmapped URLs (22)',
+      '| `/blog/2019/01/faster-deploys-what-we-learned` |',
+    ]) {
+      expect(report).toContain(text);
+    }
+    expect(report).not.toContain('# Inventory report');
+  });
+
+  it('combines an inventory and a map in one report, in either order', async () => {
+    const io = captureIo(await tempDir());
+    expect(await run(['report', MAP, INVENTORY, '--limit', '2'], io)).toBe(ExitCode.Ok);
+    const report = io.out();
+    expect(report.indexOf('# Inventory report')).toBe(0);
+    expect(report).toContain('\n# Mapping report\n');
+    expect(report).toContain('...and 20 more. See the map CSV or JSON for the full list.');
+  });
+
+  it('needs an inventory for --fail-on and takes one file of each kind', async () => {
+    const io = captureIo(await tempDir());
+    expect(await run(['report', MAP, '--fail-on', 'chain'], io)).toBe(ExitCode.Usage);
+    expect(io.err()).toContain('--fail-on needs an inventory file');
+    expect(await run(['report', MAP, MAP], io)).toBe(ExitCode.Usage);
+    expect(io.err()).toContain('pass at most one inventory and one map file');
   });
 
   it('rejects files that are not inventories', async () => {

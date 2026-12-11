@@ -1,0 +1,23 @@
+old_url,old_status,old_title,reason,suggested_fallback,fallback_from,note
+https://old.acme-cloud.example/events,301,,no_match,,,old URL: redirect loop
+https://old.acme-cloud.example/campaign/spring,301,,no_match,,,old URL: too many redirects
+https://old.acme-cloud.example/Solutions/Retail,404,,no_match,https://www.acme-cloud.example/industries,/solutions,old URL answered 404
+https://old.acme-cloud.example/partners/directory,500,,no_match,,,old URL answered 500
+https://old.acme-cloud.example/resources/library,200,Resource library | Acme Cloud,no_match,https://www.acme-cloud.example/resources,/resources,
+https://old.acme-cloud.example/status,200,System status | Acme Cloud,no_match,,,
+https://old.acme-cloud.example/resources/roi-calculator,200,ROI calculator | Acme Cloud,no_match,https://www.acme-cloud.example/resources,/resources,
+https://old.acme-cloud.example/community,301,,external_redirect,,,already redirects to https://community.acme-cloud.example/
+https://old.acme-cloud.example/legacy/download,301,,no_match,,,old URL: invalid redirect
+https://old.acme-cloud.example/thank-you,200,Thanks for signing up | Acme Cloud,no_match,,,
+https://old.acme-cloud.example/landing/spring-promo,200,Spring promotion | Acme Cloud,no_match,,,
+https://old.acme-cloud.example/internal/preview-pricing,,,no_match,,,old URL: robots disallowed
+https://old.acme-cloud.example/resources/acme-cloud-brochure.pdf,200,,no_match,https://www.acme-cloud.example/resources,/resources,
+https://old.acme-cloud.example/products/edge-cache/faq,200,Edge Cache FAQ | Acme Cloud,no_match,https://www.acme-cloud.example/platform/content-delivery,/products/edge-cache,"rule /products/:product/:rest* gives /platform/edge-cache/faq, which is not on the new site"
+https://old.acme-cloud.example/products/legacy-gateway,410,,no_match,https://www.acme-cloud.example/platform,/products,"old URL answered 410; rule /products/:product/:rest* gives /platform/legacy-gateway, which is not on the new site"
+https://old.acme-cloud.example/products/edge-cache/overview,200,Edge Cache | Acme Cloud,no_match,https://www.acme-cloud.example/platform/content-delivery,/products/edge-cache,"rule /products/:product/:rest* gives /platform/edge-cache/overview, which is not on the new site"
+https://old.acme-cloud.example/blog/2019/01/faster-deploys-what-we-learned,200,Faster Deploys: What We Learned | Acme Cloud,ambiguous,https://www.acme-cloud.example/resources/blog,/blog,"rule /blog/:year/:month/:slug gives /resources/blog/faster-deploys-what-we-learned, which is not on the new site; title matches 8 new pages equally (0.86)"
+https://old.acme-cloud.example/blog/2019/08/simpler-deploys-what-we-learned,200,Simpler Deploys: What We Learned | Acme Cloud,ambiguous,https://www.acme-cloud.example/resources/blog,/blog,"rule /blog/:year/:month/:slug gives /resources/blog/simpler-deploys-what-we-learned, which is not on the new site; title matches 6 new pages equally (0.87)"
+https://old.acme-cloud.example/search?q=acme,,,no_match,,,old URL: robots disallowed
+https://old.acme-cloud.example/resources/acme-cloud-datasheet.pdf,200,,no_match,https://www.acme-cloud.example/resources,/resources,
+https://old.acme-cloud.example/blog/page/2,200,"Blog, page 2 | Acme Cloud",no_match,https://www.acme-cloud.example/resources/blog,/blog,
+https://old.acme-cloud.example/blog/page/3,200,"Blog, page 3 | Acme Cloud",no_match,https://www.acme-cloud.example/resources/blog,/blog,
