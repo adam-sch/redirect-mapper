@@ -3,6 +3,7 @@ import { CliError, ExitCode } from '../errors.ts';
 import type { Io } from '../io.ts';
 import { TOOL_NAME, VERSION } from '../version.ts';
 import { registerConfigCommand } from './config-command.ts';
+import { registerInventoryCommand } from './inventory-command.ts';
 
 export function createProgram(io: Io, setExit: (code: number) => void): Command {
   const program = new Command()
@@ -22,6 +23,7 @@ export function createProgram(io: Io, setExit: (code: number) => void): Command 
       writeErr: (text) => io.stderr.write(text),
     });
 
+  registerInventoryCommand(program, io, setExit);
   registerConfigCommand(program, io, setExit);
   return program;
 }

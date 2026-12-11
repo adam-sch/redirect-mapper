@@ -203,10 +203,64 @@ function checkHostAliases(
   }
 }
 
+const regexString = z.string().refine(
+  (value) => {
+    try {
+      new RegExp(value);
+      return true;
+    } catch {
+      return false;
+    }
+  },
+  { error: 'must be a valid regular expression' },
+);
+
+const inventorySchema = z
+  .strictObject({
+    crawlDepth: z
+      .int()
+      .min(0)
+      .max(50)
+      .default(0)
+      .describe('How many links deep to follow internal links. 0 only reads the inputs.'),
+    allowedHosts: z
+      .array(z.string().min(1))
+      .default([])
+      .describe('Extra hosts treated as part of the site (the hosts of the inputs always are).'),
+    include: z
+      .array(regexString)
+      .default([])
+      .describe(
+        'When set, only URLs whose path and query match one of these regular expressions are kept.',
+      ),
+    exclude: z
+      .array(regexString)
+      .default([])
+      .describe('URLs whose path and query match one of these regular expressions are skipped.'),
+    maxUrls: z
+      .int()
+      .min(1)
+      .max(10_000_000)
+      .default(100_000)
+      .describe('Stop adding URLs after this many.'),
+    robots: z
+      .enum(['respect', 'ignore'])
+      .default('respect')
+      .describe(
+        'Respect robots.txt. Use "ignore" only for sites you control, such as a locked preview.',
+      ),
+    respectCrawlDelay: z
+      .boolean()
+      .default(true)
+      .describe('Slow down to the Crawl-delay in robots.txt when it is longer than http.delayMs.'),
+  })
+  .describe('Settings for the inventory command.');
+
 export const configSchema = z
   .strictObject({
     $schema: z.string().optional().describe('Path or URL of the JSON Schema, for editor support.'),
     http: httpSchema.prefault({}),
+    inventory: inventorySchema.prefault({}),
     normalize: normalizeSchema.prefault({}),
   })
   .describe('redirect-mapper configuration file.');
@@ -214,4 +268,5 @@ export const configSchema = z
 export type ConfigInput = z.input<typeof configSchema>;
 export type Config = z.output<typeof configSchema>;
 export type HttpConfig = Config['http'];
+export type InventoryConfig = Config['inventory'];
 export type NormalizeConfig = Config['normalize'];
