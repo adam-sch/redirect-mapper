@@ -1,0 +1,5 @@
+dist
+coverage
+pnpm-lock.yaml
+test/__snapshots__
+config.schema.json

@@ -1,0 +1,213 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "description": "Path or URL of the JSON Schema, for editor support.",
+      "type": "string"
+    },
+    "http": {
+      "default": {},
+      "type": "object",
+      "properties": {
+        "userAgent": {
+          "default": "redirect-mapper/0.1.0",
+          "description": "User-Agent header sent with every request. The product token is used for robots.txt.",
+          "type": "string",
+          "minLength": 1
+        },
+        "concurrency": {
+          "default": 4,
+          "description": "Maximum number of requests in flight at once.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        },
+        "delayMs": {
+          "default": 250,
+          "description": "Minimum time between the start of two requests to the same host.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 60000
+        },
+        "timeoutMs": {
+          "default": 15000,
+          "description": "Timeout for one request, including reading the body.",
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 300000
+        },
+        "retries": {
+          "default": 2,
+          "description": "Retries after a network error, timeout, 429 or 5xx response.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10
+        },
+        "retryBaseDelayMs": {
+          "default": 500,
+          "description": "Base delay for exponential backoff between retries. Retry-After is honored.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 60000
+        },
+        "maxRedirects": {
+          "default": 10,
+          "description": "Redirect hops to follow before giving up.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 50
+        },
+        "maxBodyBytes": {
+          "default": 5242880,
+          "description": "Largest response body read for HTML pages. Longer bodies are truncated.",
+          "type": "integer",
+          "minimum": 1024,
+          "maximum": 536870912
+        }
+      },
+      "additionalProperties": false,
+      "description": "How requests are made. These settings keep the tool polite to servers."
+    },
+    "normalize": {
+      "default": {},
+      "type": "object",
+      "properties": {
+        "lowercase": {
+          "default": true,
+          "description": "Lowercase the path (outside percent-escapes).",
+          "type": "boolean"
+        },
+        "trailingSlash": {
+          "default": "strip",
+          "description": "Remove or add a trailing slash, or keep it as found. \"add\" skips paths that look like files.",
+          "type": "string",
+          "enum": [
+            "strip",
+            "add",
+            "keep"
+          ]
+        },
+        "indexFiles": {
+          "default": [
+            "index.html",
+            "index.htm",
+            "index.php",
+            "default.aspx"
+          ],
+          "description": "File names removed from the end of a path, such as index.html.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[^/]+$"
+          }
+        },
+        "collapseSlashes": {
+          "default": true,
+          "description": "Collapse repeated slashes (//) in the path.",
+          "type": "boolean"
+        },
+        "query": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "allow": {
+              "default": null,
+              "description": "When set, keep only these query parameters. \"*\" is a wildcard.",
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "drop": {
+              "default": [
+                "utm_*",
+                "gclid",
+                "gbraid",
+                "wbraid",
+                "dclid",
+                "fbclid",
+                "msclkid",
+                "twclid",
+                "ttclid",
+                "li_fat_id",
+                "mc_cid",
+                "mc_eid",
+                "_ga",
+                "_gl",
+                "_hsenc",
+                "_hsmi",
+                "hsa_*",
+                "mkt_tok",
+                "yclid",
+                "igshid",
+                "srsltid"
+              ],
+              "description": "Query parameters to remove when \"allow\" is not set. \"*\" is a wildcard.",
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "sort": {
+              "default": true,
+              "description": "Sort query parameters by name.",
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        },
+        "localePrefixes": {
+          "default": {},
+          "description": "Locale prefix rewrites, for example {\"/de/\": \"/de-de/\"}.",
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "minLength": 1
+          },
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "protocol": {
+          "default": "keep",
+          "description": "Force one protocol in normalized URLs.",
+          "type": "string",
+          "enum": [
+            "keep",
+            "https",
+            "http"
+          ]
+        },
+        "hostAliases": {
+          "default": {},
+          "description": "Hosts rewritten to a canonical host, for example {\"acme.example\": \"www.acme.example\"}.",
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "minLength": 1
+          },
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "additionalProperties": false,
+      "description": "Rules for turning URLs into comparison keys. The original URL is always kept too."
+    }
+  },
+  "additionalProperties": false,
+  "description": "redirect-mapper configuration file."
+}
