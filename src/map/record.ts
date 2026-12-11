@@ -2,21 +2,31 @@
 export const MAP_FORMAT_VERSION = 1;
 
 /**
- * How a new URL was chosen, from most to least certain.
+ * How a new URL was chosen, in the order the strategies run.
  *
+ * - override: a row in the overrides file
  * - exact: the same path and query on the new site
  * - normalized: the same path after the `normalize` rules
+ * - rule: a `map.rules` rewrite whose result exists on the new site
  * - slug: the only new page whose last path segment is the same, or, when
  *   several share it, the one whose parent segments are closest
  */
-export type MatchType = 'exact' | 'normalized' | 'slug';
+export type MatchType = 'override' | 'exact' | 'normalized' | 'rule' | 'slug';
 
-export const MATCH_TYPES: readonly MatchType[] = ['exact', 'normalized', 'slug'];
+export const MATCH_TYPES: readonly MatchType[] = [
+  'override',
+  'exact',
+  'normalized',
+  'rule',
+  'slug',
+];
 
 /** Confidence given to each strategy. */
 export const CONFIDENCE = {
+  override: 1,
   exact: 1,
   normalized: 0.95,
+  rule: 0.9,
   slug: 0.8,
   /** A slug several new pages share, settled by the closest parent path. */
   slugTieBreak: 0.7,

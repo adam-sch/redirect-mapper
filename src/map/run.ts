@@ -6,7 +6,9 @@ import { compileNormalizeOptions } from '../url/normalize.ts';
 import { TOOL_NAME, VERSION } from '../version.ts';
 import { mapPages } from './match.ts';
 import type { MapResult } from './match.ts';
+import { loadOverrides } from './overrides.ts';
 import { loadPages } from './pages.ts';
+import { compileRule } from './rules.ts';
 import {
   MAP_CSV_COLUMNS,
   MAP_FORMAT_VERSION,
@@ -18,6 +20,7 @@ import {
 export interface RunMapOptions {
   readonly oldFile: string;
   readonly newFile: string;
+  readonly overridesFile: string | null;
   readonly config: Config;
   /** Output paths ("-" for stdout), or null to skip. */
   readonly csvPath: string | null;
@@ -38,7 +41,7 @@ export function mapJson(result: MapResult, options: RunMapOptions): unknown {
     version: VERSION,
     kind: 'map',
     formatVersion: MAP_FORMAT_VERSION,
-    inputs: { old: options.oldFile, new: options.newFile },
+    inputs: { old: options.oldFile, new: options.newFile, overrides: options.overridesFile },
     config: { map: options.config.map, normalize: options.config.normalize },
     summary: result.summary,
     mappings: result.mappings,
@@ -48,9 +51,10 @@ export function mapJson(result: MapResult, options: RunMapOptions): unknown {
 
 export async function runMap(options: RunMapOptions): Promise<RunMapResult> {
   const { io, logger } = options;
-  const [oldList, newList] = await Promise.all([
+  const [oldList, newList, overrides] = await Promise.all([
     loadPages(options.oldFile, io.cwd),
     loadPages(options.newFile, io.cwd),
+    options.overridesFile === null ? [] : loadOverrides(options.overridesFile, io.cwd),
   ]);
   for (const list of [oldList, newList]) {
     if (list.invalid.length > 0) {
@@ -63,10 +67,13 @@ export async function runMap(options: RunMapOptions): Promise<RunMapResult> {
     `Loaded ${String(oldList.pages.length)} old and ${String(newList.pages.length)} new URLs`,
   );
 
+  const { map, normalize } = options.config;
   const result = mapPages(oldList.pages, newList.pages, {
-    normalize: compileNormalizeOptions(options.config.normalize),
-    reviewThreshold: options.config.map.reviewThreshold,
-    fallbackToHome: options.config.map.fallbackToHome,
+    normalize: compileNormalizeOptions(normalize),
+    reviewThreshold: map.reviewThreshold,
+    fallbackToHome: map.fallbackToHome,
+    rules: map.rules.map((rule) => compileRule(rule, normalize.lowercase)),
+    overrides,
   });
 
   const outputs: string[] = [];

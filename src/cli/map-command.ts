@@ -13,6 +13,7 @@ type MapFailOn = (typeof MAP_FAIL_ON)[number];
 interface MapCommandOptions extends GlobalOptions {
   readonly old: string;
   readonly new: string;
+  readonly overrides?: string;
   readonly csv?: string;
   readonly unmapped?: string;
   readonly json?: string;
@@ -57,6 +58,10 @@ export function registerMapCommand(
     .description('map every old URL to a new one')
     .requiredOption('--old <file>', 'inventory of the old site (JSON or CSV)')
     .requiredOption('--new <file>', 'inventory of the new site (JSON or CSV)')
+    .option(
+      '--overrides <file>',
+      'CSV of manual mappings (old and new columns) that win over matching',
+    )
     .option('--csv <file>', 'write mappings here ("-" for stdout; default map.csv)')
     .option('--unmapped <file>', 'write unmapped URLs here ("-" for stdout; default unmapped.csv)')
     .option('--json <file>', 'write mappings and unmapped URLs as JSON ("-" for stdout)')
@@ -75,6 +80,7 @@ export function registerMapCommand(
       `
 Examples:
   $ redirect-mapper map --old old.json --new new.json
+  $ redirect-mapper map --old old.json --new new.json --overrides overrides.csv
   $ redirect-mapper map --old old.csv --new new.csv --json map.json --fail-on unmapped`,
     )
     .action(async (_options: unknown, command: Command) => {
@@ -90,6 +96,7 @@ Examples:
       const result = await runMap({
         oldFile: options.old,
         newFile: options.new,
+        overridesFile: options.overrides ?? null,
         config,
         csvPath: options.csv ?? (none ? 'map.csv' : null),
         unmappedPath: options.unmapped ?? (none ? 'unmapped.csv' : null),

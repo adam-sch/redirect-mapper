@@ -107,6 +107,45 @@ describe('map command', () => {
     expect(io.err()).toContain('reviewThreshold');
   });
 
+  it('applies --overrides and map.rules from the config file', async () => {
+    const dir = await inputs();
+    await writeFile(path.join(dir, 'overrides.csv'), 'old,new\n/campaign/spring,/pricing\n');
+    await writeFile(
+      path.join(dir, 'redirect-mapper.config.json'),
+      JSON.stringify({
+        map: { rules: [{ from: '/solutions/:slug', to: '/industries/:slug' }] },
+      }),
+    );
+    const io = captureIo(dir);
+    const code = await run(
+      [
+        'map',
+        '--old',
+        'old.csv',
+        '--new',
+        'new.csv',
+        '--overrides',
+        'overrides.csv',
+        '--json',
+        '-',
+      ],
+      io,
+    );
+    expect(code).toBe(ExitCode.Ok);
+    const json = JSON.parse(io.out()) as {
+      inputs: unknown;
+      summary: { byMatchType: Record<string, number> };
+    };
+    expect(json.inputs).toEqual({ old: 'old.csv', new: 'new.csv', overrides: 'overrides.csv' });
+    expect(json.summary.byMatchType).toEqual({
+      override: 1,
+      exact: 1,
+      normalized: 0,
+      rule: 1,
+      slug: 1,
+    });
+  });
+
   it('fails with a usage error when an input is missing', async () => {
     const dir = await inputs();
     const io = captureIo(dir);

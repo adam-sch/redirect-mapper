@@ -283,6 +283,31 @@
           "default": false,
           "description": "Suggest the home page as a fallback when no parent section maps. Off by default: a redirect to the home page usually reads as a soft 404.",
           "type": "boolean"
+        },
+        "rules": {
+          "default": [],
+          "description": "Path-segment rewrite rules, tried in order, for example {\"from\": \"/blog/:year/:month/:slug\", \"to\": \"/resources/blog/:slug\"}. A rule only maps a URL when its result exists on the new site.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Old path pattern. :name matches one segment, :name* the rest."
+              },
+              "to": {
+                "type": "string",
+                "minLength": 1,
+                "description": "New path, using the parameters of \"from\"."
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ],
+            "additionalProperties": false
+          }
         }
       },
       "additionalProperties": false,

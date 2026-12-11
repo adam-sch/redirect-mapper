@@ -121,8 +121,10 @@ Strategies run in order, and the first that finds exactly one new page wins:
 
 | `match_type` | Rule                                                                                                                                                 | Confidence |
 | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ---------: |
+| `override`   | A row in the `--overrides` file                                                                                                                      |        1.0 |
 | `exact`      | Same path and query                                                                                                                                  |        1.0 |
 | `normalized` | Same path and query after the [`normalize` settings](#configuration)                                                                                 |       0.95 |
+| `rule`       | A [path-segment rule](#path-segment-rules) whose result is a page on the new site                                                                    |        0.9 |
 | `slug`       | The only new page with the same last segment, compared without case, accents or punctuation (`caf%C3%A9-notes` matches `cafe-notes`)                 |        0.8 |
 | `slug`       | Several new pages share the slug, and one shares more parent segments with the old URL (`/products/storage/features` → `/platform/storage/features`) |        0.7 |
 
@@ -139,6 +141,25 @@ URLs no strategy can map go to a separate list with a reason (`no_match`, `ambig
 | `--json <file>`          |                | Summary, mappings and unmapped URLs. Given any of the three outputs, only those are written.                 |
 | `--review-threshold <n>` | `0.8`          | Flag mappings below this confidence                                                                          |
 | `--fail-on <list>`       |                | `unmapped`, `review`: exit with code 1 when any are found                                                    |
+
+#### Path-segment rules
+
+Rules in `map.rules` rewrite whole sections at once. `:name` matches one path segment and `:name*`, only at the end, matches the rest of the path, including nothing. Rules are tried in order on the normalized old path, and a rule only maps a URL when its result is a page in the new inventory, so a rule never creates a redirect to a page that was dropped. When it misses, the note says which path it produced.
+
+```json
+{
+  "map": {
+    "rules": [
+      { "from": "/blog/:year/:month/:slug", "to": "/resources/blog/:slug" },
+      { "from": "/products/:product/:rest*", "to": "/platform/:product/:rest*" }
+    ]
+  }
+}
+```
+
+#### Overrides
+
+`--overrides overrides.csv` takes manual mappings that win over every strategy: a CSV file with an old column (`old_url`, `old`, `from` or `source`) and a new column (`new_url`, `new`, `to` or `target`), so an edited `map.csv` works as is. Values are absolute URLs or paths; paths are resolved against the most common origin of each inventory. An override applies to every old URL with the same normalized key (`/company/` also covers `/company/index.html`). Overrides for URLs the old inventory does not list, such as URLs from analytics, are added at the end. Two overrides for the same old URL are an error, reported with their line numbers.
 
 Rows keep the order of the old input, and the JSON has no timestamps, so the same inputs always give the same files.
 
@@ -217,6 +238,7 @@ A tested example is in [examples/redirect-mapper.config.json](examples/redirect-
 | `normalize.hostAliases`         | `{}`                                                      | Hosts rewritten to a canonical host                                                                                      |
 | `map.reviewThreshold`           | `0.8`                                                     | Mappings below this confidence are flagged for review                                                                    |
 | `map.fallbackToHome`            | `false`                                                   | Suggest the home page when no parent section maps                                                                        |
+| `map.rules`                     | `[]`                                                      | [Path-segment rules](#path-segment-rules), tried in order                                                                |
 
 Normalization only builds the comparison key in `normalized_url`; requests always use the URL as found. Fragments and credentials are always dropped from the key, and the schema rejects locale and host rules that would make normalizing twice give a different result.
 
@@ -247,7 +269,7 @@ flowchart LR
 | `src/sitemap`         | Streaming sitemap parser and loader                                |
 | `src/html`            | Streaming HTML field extractor                                     |
 | `src/inventory`       | Input sources, URL inspection, the crawl loop, records and summary |
-| `src/map`             | Page loading, match strategies and fallbacks for `map`             |
+| `src/map`             | Page loading, match strategies, rules, overrides and fallbacks     |
 | `src/output`          | Streaming CSV and JSON writers                                     |
 | `src/report`          | Inventory analysis and Markdown rendering                          |
 | `src/url`             | Normalization helpers                                              |
