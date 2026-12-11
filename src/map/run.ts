@@ -72,6 +72,7 @@ export async function runMap(options: RunMapOptions): Promise<RunMapResult> {
     normalize: compileNormalizeOptions(normalize),
     reviewThreshold: map.reviewThreshold,
     fallbackToHome: map.fallbackToHome,
+    titleMinSimilarity: map.titleMinSimilarity,
     rules: map.rules.map((rule) => compileRule(rule, normalize.lowercase)),
     overrides,
   });

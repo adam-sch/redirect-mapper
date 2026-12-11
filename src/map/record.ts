@@ -10,8 +10,9 @@ export const MAP_FORMAT_VERSION = 1;
  * - rule: a `map.rules` rewrite whose result exists on the new site
  * - slug: the only new page whose last path segment is the same, or, when
  *   several share it, the one whose parent segments are closest
+ * - title: the new page whose title or H1 is clearly the most similar
  */
-export type MatchType = 'override' | 'exact' | 'normalized' | 'rule' | 'slug';
+export type MatchType = 'override' | 'exact' | 'normalized' | 'rule' | 'slug' | 'title';
 
 export const MATCH_TYPES: readonly MatchType[] = [
   'override',
@@ -19,6 +20,7 @@ export const MATCH_TYPES: readonly MatchType[] = [
   'normalized',
   'rule',
   'slug',
+  'title',
 ];
 
 /** Confidence given to each strategy. */
@@ -30,6 +32,8 @@ export const CONFIDENCE = {
   slug: 0.8,
   /** A slug several new pages share, settled by the closest parent path. */
   slugTieBreak: 0.7,
+  /** Title matches get their similarity times this, so even identical titles stay below 0.9. */
+  titleScale: 0.85,
 } as const;
 
 /**

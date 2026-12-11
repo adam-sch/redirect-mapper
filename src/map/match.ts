@@ -6,6 +6,13 @@ import type { Override } from './overrides.ts';
 import { isTargetCandidate, subjectUrl } from './pages.ts';
 import type { Page } from './pages.ts';
 import type { PathRule } from './rules.ts';
+import {
+  comparableText,
+  detectTitleSuffix,
+  diceSimilarity,
+  indexTokens,
+  stripTitleSuffix,
+} from './similarity.ts';
 import { CONFIDENCE, MATCH_TYPES, UNMAPPED_REASONS } from './record.ts';
 import type { MatchType, Mapping, Unmapped, UnmappedReason } from './record.ts';
 import { foldSlug, isDistinctiveSlug } from './text.ts';
@@ -18,6 +25,8 @@ export interface MapOptions {
   readonly fallbackToHome: boolean;
   /** Path-segment rules, tried in order. */
   readonly rules: readonly PathRule[];
+  /** Lowest title or H1 similarity (0 to 1) that counts as a match. */
+  readonly titleMinSimilarity: number;
   /** Manual mappings. They win over every strategy. */
   readonly overrides: readonly Override[];
 }
@@ -111,6 +120,11 @@ class TargetIndex {
     }
     this.size = size;
   }
+
+  /** One target per normalized key, in input order. */
+  targets(): Iterable<Target> {
+    return this.byNormalized.values();
+  }
 }
 
 interface Match {
@@ -125,12 +139,15 @@ interface Miss {
   readonly note: string | null;
 }
 
-function findMatch(
-  keys: UrlKeys,
-  index: TargetIndex,
-  rules: readonly PathRule[],
-  normalize: NormalizeOptions,
-): Match | Miss {
+interface MatchContext {
+  readonly index: TargetIndex;
+  readonly titles: TitleIndex;
+  readonly options: MapOptions;
+}
+
+function findMatch(keys: UrlKeys, texts: readonly string[], context: MatchContext): Match | Miss {
+  const { index, options } = context;
+  const { rules, normalize } = options;
   const exact = index.byIdentity.get(keys.identity);
   if (exact) return { target: exact, matchType: 'exact', confidence: CONFIDENCE.exact };
 
@@ -160,6 +177,7 @@ function findMatch(
     ruleMiss ??= `rule ${rule.from} gives /${segments.join('/')}, which is not on the new site`;
   }
 
+  let ambiguity: string | null = null;
   if (keys.slug !== null) {
     const candidates = index.bySlug.get(keys.slug) ?? [];
     const [only] = candidates;
@@ -176,16 +194,111 @@ function findMatch(
           note: `slug "${keys.slug}" matches ${String(candidates.length)} new pages; chose the one closest in path`,
         };
       }
-      return {
-        reason: 'ambiguous',
-        note: joinNotes(
-          ruleMiss,
-          `slug "${keys.slug}" matches ${String(candidates.length)} new pages`,
-        ),
-      };
+      ambiguity = `slug "${keys.slug}" matches ${String(candidates.length)} new pages`;
     }
   }
+
+  const title = context.titles.best(texts, options.titleMinSimilarity);
+  if (title?.kind === 'match') {
+    return {
+      target: title.target,
+      matchType: 'title',
+      confidence: title.score * CONFIDENCE.titleScale,
+      note: `title similarity ${title.score.toFixed(2)}`,
+    };
+  }
+  if (title?.kind === 'tie') {
+    ambiguity = joinNotes(
+      ambiguity,
+      `title matches ${String(title.count)} new pages equally (${title.score.toFixed(2)})`,
+    );
+  }
+
+  if (ambiguity !== null) return { reason: 'ambiguous', note: joinNotes(ruleMiss, ambiguity) };
   return { reason: 'no_match', note: ruleMiss };
+}
+
+/** Largest posting list used to find title candidates; commoner words are skipped. */
+const MAX_POSTINGS = 1000;
+/** Words used to find title candidates: the rarest few of each title. */
+const CANDIDATE_TOKENS = 3;
+/** Two titles within this score of each other are a tie. */
+const TIE_MARGIN = 0.05;
+
+type TitleResult =
+  | { readonly kind: 'match'; readonly target: Target; readonly score: number }
+  | { readonly kind: 'tie'; readonly count: number; readonly score: number };
+
+/**
+ * New pages indexed by the words of their title (site suffix removed) and
+ * H1. Candidates come from the rarest words an old title shares with them,
+ * so the comparison stays far below old × new pages on large sites.
+ */
+class TitleIndex {
+  readonly #texts = new Map<Target, string[]>();
+  readonly #postings = new Map<string, Target[]>();
+
+  constructor(targets: Iterable<Target>) {
+    const list = [...targets];
+    const suffix = detectTitleSuffix(
+      list.map((target) => target.page.title).filter((title): title is string => title !== null),
+    );
+    for (const target of list) {
+      const texts = pageTexts(target.page, suffix);
+      if (texts.length === 0) continue;
+      this.#texts.set(target, texts);
+      for (const token of new Set(texts.flatMap(indexTokens))) {
+        const posting = this.#postings.get(token);
+        if (posting) posting.push(target);
+        else this.#postings.set(token, [target]);
+      }
+    }
+  }
+
+  best(texts: readonly string[], minSimilarity: number): TitleResult | null {
+    if (texts.length === 0) return null;
+    const postings = [...new Set(texts.flatMap(indexTokens))]
+      .map((token) => this.#postings.get(token) ?? [])
+      .filter((posting) => posting.length > 0 && posting.length <= MAX_POSTINGS)
+      .sort((a, b) => a.length - b.length)
+      .slice(0, CANDIDATE_TOKENS);
+    const candidates = new Set(postings.flat());
+
+    const scored: { target: Target; score: number }[] = [];
+    for (const target of candidates) {
+      const targetTexts = this.#texts.get(target) ?? [];
+      let score = 0;
+      for (const text of texts) {
+        for (const other of targetTexts) score = Math.max(score, diceSimilarity(text, other));
+      }
+      if (score >= minSimilarity) scored.push({ target, score });
+    }
+    if (scored.length === 0) return null;
+    scored.sort((a, b) => b.score - a.score);
+    const [first] = scored;
+    if (!first) return null;
+    const close = scored.filter((entry) => first.score - entry.score < TIE_MARGIN);
+    if (close.length > 1) return { kind: 'tie', count: close.length, score: first.score };
+    return { kind: 'match', target: first.target, score: first.score };
+  }
+}
+
+/** The comparable title (without the site suffix) and H1 of a page, without duplicates. */
+function pageTexts(page: Page, suffix: string | null): string[] {
+  const texts = [
+    page.title === null ? '' : comparableText(stripTitleSuffix(page.title, suffix)),
+    page.h1 === null ? '' : comparableText(page.h1),
+  ];
+  return [...new Set(texts.filter((text) => text !== ''))];
+}
+
+/**
+ * Whether an old page's title describes its content. Error pages share
+ * titles such as "Page not found", which must not match anything.
+ */
+function hasContentTitle(page: Page): boolean {
+  if (page.outcome !== null) return page.outcome === 'ok';
+  return page.status === null || (page.status >= 200 && page.status < 300);
 }
 
 function parentSlugs(keys: UrlKeys): Set<string> {
@@ -365,6 +478,10 @@ export function mapPages(
     primaryOrigin(oldPages),
     primaryOrigin(newPages),
   );
+  const context: MatchContext = { index, titles: new TitleIndex(index.targets()), options };
+  const oldSuffix = detectTitleSuffix(
+    oldPages.map((page) => page.title).filter((title): title is string => title !== null),
+  );
   const mappings: Mapping[] = [];
   const pending: Pending[] = [];
   /** New URL for each mapped old path, for fallbacks. */
@@ -391,7 +508,7 @@ export function mapPages(
       continue;
     }
     const result: Match | Miss = keys
-      ? findMatch(keys, index, options.rules, options.normalize)
+      ? findMatch(keys, hasContentTitle(page) ? pageTexts(page, oldSuffix) : [], context)
       : { reason: 'no_match', note: 'not a valid URL' };
 
     if (!isMatch(result)) {

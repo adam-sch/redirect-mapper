@@ -119,16 +119,17 @@ Maps every old URL to a URL on the new site. Inputs are inventories of each site
 
 Strategies run in order, and the first that finds exactly one new page wins:
 
-| `match_type` | Rule                                                                                                                                                 | Confidence |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ---------: |
-| `override`   | A row in the `--overrides` file                                                                                                                      |        1.0 |
-| `exact`      | Same path and query                                                                                                                                  |        1.0 |
-| `normalized` | Same path and query after the [`normalize` settings](#configuration)                                                                                 |       0.95 |
-| `rule`       | A [path-segment rule](#path-segment-rules) whose result is a page on the new site                                                                    |        0.9 |
-| `slug`       | The only new page with the same last segment, compared without case, accents or punctuation (`caf%C3%A9-notes` matches `cafe-notes`)                 |        0.8 |
-| `slug`       | Several new pages share the slug, and one shares more parent segments with the old URL (`/products/storage/features` → `/platform/storage/features`) |        0.7 |
+| `match_type` | Rule                                                                                                                                                                                                         |        Confidence |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------: |
+| `override`   | A row in the `--overrides` file                                                                                                                                                                              |               1.0 |
+| `exact`      | Same path and query                                                                                                                                                                                          |               1.0 |
+| `normalized` | Same path and query after the [`normalize` settings](#configuration)                                                                                                                                         |              0.95 |
+| `rule`       | A [path-segment rule](#path-segment-rules) whose result is a page on the new site                                                                                                                            |               0.9 |
+| `slug`       | The only new page with the same last segment, compared without case, accents or punctuation (`caf%C3%A9-notes` matches `cafe-notes`)                                                                         |               0.8 |
+| `slug`       | Several new pages share the slug, and one shares more parent segments with the old URL (`/products/storage/features` → `/platform/storage/features`)                                                         |               0.7 |
+| `title`      | The new page whose title (site-name suffix removed) or H1 is clearly the most similar, by character-bigram similarity at or above `map.titleMinSimilarity` (0.8). A tie within 0.05 leaves the URL unmapped. | similarity × 0.85 |
 
-Mappings below `map.reviewThreshold` (default 0.8) get `needs_review = true`. Slugs shorter than three characters or without a letter (`2`, `en`, `2024`) are never matched on. An old URL that already redirects inside the site is matched by the page it lands on, so the new redirect skips the old chain; the note says so. An old URL that redirects to another host is left unmapped with the reason `external_redirect`.
+Mappings below `map.reviewThreshold` (default 0.8) get `needs_review = true`, so title matches pass only when the titles are nearly identical. Titles of old pages that answered with an error are never compared. Slugs shorter than three characters or without a letter (`2`, `en`, `2024`) are never matched on. An old URL that already redirects inside the site is matched by the page it lands on, so the new redirect skips the old chain; the note says so. An old URL that redirects to another host is left unmapped with the reason `external_redirect`.
 
 URLs no strategy can map go to a separate list with a reason (`no_match`, `ambiguous` or `external_redirect`) and a suggested fallback: the new URL of the nearest parent path that was mapped or exists on the new site. The home page is never suggested unless `map.fallbackToHome` is set, because a redirect to the home page usually reads as a soft 404.
 
@@ -238,6 +239,7 @@ A tested example is in [examples/redirect-mapper.config.json](examples/redirect-
 | `normalize.hostAliases`         | `{}`                                                      | Hosts rewritten to a canonical host                                                                                      |
 | `map.reviewThreshold`           | `0.8`                                                     | Mappings below this confidence are flagged for review                                                                    |
 | `map.fallbackToHome`            | `false`                                                   | Suggest the home page when no parent section maps                                                                        |
+| `map.titleMinSimilarity`        | `0.8`                                                     | Lowest title or H1 similarity that counts as a match                                                                     |
 | `map.rules`                     | `[]`                                                      | [Path-segment rules](#path-segment-rules), tried in order                                                                |
 
 Normalization only builds the comparison key in `normalized_url`; requests always use the URL as found. Fragments and credentials are always dropped from the key, and the schema rejects locale and host rules that would make normalizing twice give a different result.

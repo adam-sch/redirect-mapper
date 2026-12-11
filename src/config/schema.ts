@@ -271,6 +271,14 @@ const mapSchema = z
       .describe(
         'Suggest the home page as a fallback when no parent section maps. Off by default: a redirect to the home page usually reads as a soft 404.',
       ),
+    titleMinSimilarity: z
+      .number()
+      .min(0)
+      .max(1)
+      .default(0.8)
+      .describe(
+        'Lowest similarity (0 to 1) between titles or H1s that counts as a title match. Confidence is the similarity times 0.85.',
+      ),
     rules: z
       .array(
         z
