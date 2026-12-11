@@ -65,7 +65,13 @@ function resolveEntry(entry: string, base: string | undefined): string | null {
 
 async function* csvCells(file: string): AsyncGenerator<string> {
   const parser = createReadStream(file).pipe(
-    parse({ bom: true, relax_column_count: true, skip_empty_lines: true, trim: true }),
+    parse({
+      bom: true,
+      record_delimiter: ['\r\n', '\n'],
+      relax_column_count: true,
+      skip_empty_lines: true,
+      trim: true,
+    }),
   );
   let column = 0;
   let first = true;

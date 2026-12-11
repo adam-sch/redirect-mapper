@@ -38,6 +38,16 @@ describe('loadExportRows', () => {
     ]);
   });
 
+  it('reads every row of a CSV that mixes line endings', async () => {
+    const dir = await tempDir();
+    await writeFile(
+      path.join(dir, 'mixed.csv'),
+      'old_url,new_url\r\nhttps://o.example/a,https://n.example/b\nhttps://o.example/c,https://n.example/d\r\n',
+    );
+    const rows = await loadExportRows('mixed.csv', dir);
+    expect(rows.map((row) => row.oldUrl)).toEqual(['https://o.example/a', 'https://o.example/c']);
+  });
+
   it('reports rows without absolute URLs, and files without the columns', async () => {
     const dir = await tempDir();
     await writeFile(path.join(dir, 'bad.csv'), 'old_url,new_url\n/a,https://new.example/b\n');

@@ -50,7 +50,13 @@ async function readJsonRows(file: string, cwd: string): Promise<ExportRow[]> {
 
 async function readCsvRows(file: string, cwd: string): Promise<ExportRow[]> {
   const parser = createReadStream(path.resolve(cwd, file)).pipe(
-    parse({ bom: true, relax_column_count: true, skip_empty_lines: true, info: true }),
+    parse({
+      bom: true,
+      record_delimiter: ['\r\n', '\n'],
+      relax_column_count: true,
+      skip_empty_lines: true,
+      info: true,
+    }),
   );
   const rows: ExportRow[] = [];
   const problems: string[] = [];
