@@ -1,6 +1,8 @@
 import { csvRow } from '../output/csv.ts';
+import { apacheFormat, apacheMapFormat } from './apache.ts';
 import { cloudflareFormat } from './cloudflare.ts';
 import { netlifyFormat } from './netlify.ts';
+import { nginxFormat } from './nginx.ts';
 import type { Redirect } from './redirects.ts';
 import { nextFormat, vercelBulkFormat, vercelFormat } from './vercel.ts';
 
@@ -41,6 +43,9 @@ export const FORMATS: readonly ExportFormat[] = [
   vercelBulkFormat,
   netlifyFormat,
   cloudflareFormat,
+  nginxFormat,
+  apacheFormat,
+  apacheMapFormat,
 ];
 
 export function findFormat(name: string): ExportFormat | undefined {

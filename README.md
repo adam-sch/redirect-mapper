@@ -4,7 +4,7 @@
 
 A command-line tool for the riskiest part of a site relaunch: listing every old URL, mapping each one to a new URL, exporting the redirects for your host, and checking that they work.
 
-**Status:** phase 3 of 5 in progress. `inventory`, `map` and `report` work today, and `export` writes CSV, Next.js, Vercel, Netlify and Cloudflare files; nginx, Apache and `verify` are planned; see the [roadmap](#roadmap). The package is not published to npm yet.
+**Status:** phase 3 of 5. `inventory`, `map`, `report` and `export` work today. `verify` is planned; see the [roadmap](#roadmap). The package is not published to npm yet.
 
 Sample output, generated from the bundled fixture sites: [inventory CSV](test/__snapshots__/inventory-old-small.csv), [inventory JSON](test/__snapshots__/inventory-old-small.json), [inventory report](test/__snapshots__/report-old-small.md), [map CSV](test/__snapshots__/map-small.csv), [unmapped CSV](test/__snapshots__/unmapped-small.csv), [map JSON](test/__snapshots__/map-small.json), [mapping report](test/__snapshots__/report-map-small.md).
 
@@ -18,6 +18,7 @@ Sample output, generated from the bundled fixture sites: [inventory CSV](test/__
 - **Repeatable output.** Rows come out in input order whatever the concurrency, so two runs can be diffed ([ADR 1](docs/adr/0001-deterministic-output-order.md)).
 - **Configurable URL normalization.** Lowercase, trailing-slash policy, index files, percent-encoding, tracking parameters (drop list or allowlist), locale-prefix rewrites, protocol and host aliases. Property-based tests check that normalizing twice gives the same result as once.
 - **Maps old URLs to new ones.** Exact and normalized paths, path-segment rules, slugs and title similarity, in that order, each with a match type and a confidence score. Low-confidence rows are flagged for review, manual overrides win over everything, and unmapped URLs get a suggested fallback that is never the home page by default.
+- **Exports redirects for your host.** Next.js, `vercel.json` and Vercel bulk redirects, Netlify, Cloudflare bulk redirects, nginx, Apache and CSV. Chains are flattened, loops dropped, and each host's matching rules and documented limits are checked, so nothing is written that the host would match differently.
 - **Made for CI.** `--fail-on` turns findings such as 5xx responses or redirect loops into exit code 1.
 - **A Markdown report** of a mapping (counts by match type, rows to review, unmapped URLs) and of an inventory: redirect chains, temporary redirects, errors, noindex pages, canonical mismatches, sitemap problems, missing and duplicate titles, and URLs that collapse to one key.
 
@@ -43,6 +44,7 @@ node dist/cli.js inventory http://127.0.0.1:4200/sitemap.xml --crawl-depth 2 --d
 node dist/cli.js --config examples/redirect-mapper.config.json map --old old.json --new new.json \
   --overrides examples/acme-cloud-overrides.csv --csv map.csv --unmapped unmapped.csv --json map.json
 node dist/cli.js report old.json map.json --out report.md
+node dist/cli.js export map.json --format nginx --origin https://www.acme-cloud.example --out redirects.conf
 kill %1 %2   # stop the fixture servers
 ```
 
@@ -205,6 +207,9 @@ Turns a mapping into redirect rules. The input is the JSON from `map --json`, or
 | `vercel-bulk` | CSV for [Vercel bulk redirects](https://vercel.com/docs/routing/redirects/bulk-redirects)                         |
 | `netlify`     | A Netlify `_redirects` file                                                                                       |
 | `cloudflare`  | CSV for a [Cloudflare bulk redirect list](https://developers.cloudflare.com/rules/url-forwarding/bulk-redirects/) |
+| `nginx`       | A `map` from `$uri` to the target, for the http block                                                             |
+| `apache`      | `RedirectMatch` lines, for the server config or `.htaccess`                                                       |
+| `apache-map`  | A `RewriteMap` text file, for the server or virtual host config                                                   |
 
 Each format writes what its host can match and leaves out the rest with a warning. What each host does differently:
 
@@ -214,6 +219,11 @@ Each format writes what its host can match and leaves out the rest with a warnin
 - **`vercel-bulk`** writes exact, case-sensitive rules that pass the query string on. Bulk redirects ignore the query when matching, so old URLs with one are left out with a warning. Point `bulkRedirectsPath` in `vercel.json` at the file. Bulk redirects need a Pro or Enterprise plan; Pro includes 1,000 per project, and the export notes when there are more.
 - **`netlify`** writes forced rules (`301!`), so they apply even when a file exists at the old path. Netlify matches paths with or without a trailing slash, so redirects that only change the slash are left out with a note (use Pretty URLs), and of two old URLs that differ only by a slash, the first one wins. Old URLs with a query string, or with `:` or `*` in the path, cannot be matched exactly and are left out with a warning. Netlify documents 301 and 302 only, so other statuses get a warning, as do files of 10,000 rules or more, where Netlify suggests wildcards or Edge Functions.
 - **`cloudflare`** writes rows without a header: the old host and path as the source, so it matches http and https, and an absolute target with the query string passed on. Use `--origin` so targets point at production. Sources cannot include a query, so those URLs are left out with a warning. Cloudflare limits bulk redirects across all lists in an account by plan (Free 10,000, Pro 25,000, Business 50,000, Enterprise 1,000,000), and the export names the plan a larger list needs.
+- **`nginx`** writes a `map` keyed on `$uri`, which nginx decodes and normalizes, so keys are decoded paths. The file's header shows the `if`/`return` line for the server block, which passes the query string on unless a target has its own. nginx compares map keys without regard to case, so case-only redirects and later sources that differ only in case are handled as for `next`. The file sets `map_hash_bucket_size` and `map_hash_max_size` to fit its keys, since with the defaults nginx refuses to start once a key is longer than 46 bytes.
+- **`apache`** writes `RedirectMatch` lines anchored to the whole decoded path, which work in `.htaccess` too. mod_alias percent-encodes the target's path, so targets are written decoded, and a target whose decoded path would read differently (an encoded `%`, `?` or `#`) is left out with a warning.
+- **`apache-map`** writes a `RewriteMap` text file, with the `RewriteRule` that uses it in the header. RewriteMap is not allowed in `.htaccess`. A text map cannot hold keys with spaces, so those are left out with a warning. For large sets, the header shows how to build a faster dbm map with `httxt2dbm`.
+
+The `nginx`, `apache` and `apache-map` output was checked against nginx and Apache httpd 2.4 in containers, including encoded, non-ASCII and pattern characters, query strings and a 20,000-key nginx map.
 
 Limits change; they were checked against each host's documentation in December 2026.
 
@@ -308,6 +318,8 @@ flowchart LR
   mapper --> mapcsv["map.csv, unmapped.csv, map.json"]
   json --> report[report: Markdown]
   mapcsv --> report
+  mapcsv --> export["export<br/>chains flattened, host formats"]
+  export --> hosts["next, vercel, netlify, cloudflare,<br/>nginx, apache, csv"]
 ```
 
 | Directory             | Contents                                                           |
@@ -320,6 +332,7 @@ flowchart LR
 | `src/html`            | Streaming HTML field extractor                                     |
 | `src/inventory`       | Input sources, URL inspection, the crawl loop, records and summary |
 | `src/map`             | Page loading, match strategies, rules, overrides and fallbacks     |
+| `src/export`          | Redirect building, chain flattening and one module per host format |
 | `src/output`          | Streaming CSV and JSON writers                                     |
 | `src/report`          | Inventory analysis and Markdown rendering                          |
 | `src/url`             | Normalization helpers                                              |
@@ -332,6 +345,7 @@ Key decisions:
 3. [How robots.txt failures are handled](docs/adr/0003-robots-txt-failures.md)
 4. [TypeScript 7 for builds, TypeScript 6 for linting](docs/adr/0004-typescript-7-and-6.md)
 5. [Match strategy order and confidence](docs/adr/0005-match-strategy-order.md)
+6. [Export leaves out what a host cannot match exactly](docs/adr/0006-export-exact-or-left-out.md)
 
 ## Dependencies
 
@@ -367,7 +381,7 @@ Sources are TypeScript run directly by Node (type stripping) for scripts and fix
 
 The tests run against local fixture servers ([fixtures/acme-cloud](fixtures/acme-cloud/README.md)), never the internet. The old fixture site includes redirect chains, a loop, a 12-hop chain, case mismatches, pages missing from the sitemap, noindex pages (meta tag and header), flaky, rate-limited and slow pages, a redirect without a `Location`, robots.txt rules, and plain, gzipped, nested, cyclic and broken sitemaps. A new version of the site has a different URL structure, and a catalog records every page's real new path, so mapping is scored against ground truth.
 
-- **Unit and integration tests** (Vitest, 293 tests): the HTTP client never exceeds its concurrency, spaces requests by the delay, sends the user agent and retries correctly; robots.txt handling follows RFC 9309; no disallowed URL is ever requested; every trap shows up with the right outcome; output order does not depend on concurrency; each match strategy, rule, override and fallback behaves as documented.
+- **Unit and integration tests** (Vitest, 304 tests): the HTTP client never exceeds its concurrency, spaces requests by the delay, sends the user agent and retries correctly; robots.txt handling follows RFC 9309; no disallowed URL is ever requested; every trap shows up with the right outcome; output order does not depend on concurrency; each match strategy, rule, override and fallback behaves as documented.
 - **Ground-truth mapping test.** The small old fixture site (91 URLs) is inventoried and mapped to the new one (62 pages) with the example config and [three overrides](examples/acme-cloud-overrides.csv). The result: 69 mapped, 3 of them flagged for review, and 22 unmapped, 12 of those with a suggested fallback. Every mapping at or above the review threshold matches the catalog, and every old page that still exists on the new site is mapped.
 - **Snapshot tests** of the inventory, map and unmapped CSV and JSON both Markdown reports and every export format, kept as reviewable files in [`test/__snapshots__`](test/__snapshots__).
 - **Property-based tests** (fast-check) for URL normalization: normalizing twice equals normalizing once, the output is already in WHATWG URL form, and each rule holds, across generated URLs and option sets. They found two real bugs during development (see the history of `src/url/path.ts`).
@@ -379,7 +393,7 @@ GitHub Actions runs typecheck, lint and format check, then tests, build and a sm
 
 - [x] [Phase 1](https://github.com/adam-sch/redirect-mapper/issues/1): `inventory` and `report`, fixture server, CI
 - [x] [Phase 2](https://github.com/adam-sch/redirect-mapper/issues/2): `map`: exact, normalized, slug, path-rule and title matching, with confidence scores and manual overrides
-- [ ] [Phase 3](https://github.com/adam-sch/redirect-mapper/issues/3): `export` for Next.js, Vercel, Netlify, Cloudflare, nginx, Apache and CSV, with host limits
+- [x] [Phase 3](https://github.com/adam-sch/redirect-mapper/issues/3): `export` for Next.js, Vercel, Netlify, Cloudflare, nginx, Apache and CSV, with host limits
 - [ ] [Phase 4](https://github.com/adam-sch/redirect-mapper/issues/4): `verify` against a live or preview site, and a GitHub Action
 - [ ] [Phase 5](https://github.com/adam-sch/redirect-mapper/issues/5): a full migration walkthrough and a release
 
