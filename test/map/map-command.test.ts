@@ -143,6 +143,7 @@ describe('map command', () => {
       normalized: 0,
       rule: 1,
       slug: 1,
+      title: 0,
     });
   });
 

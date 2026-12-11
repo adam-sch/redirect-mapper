@@ -37,6 +37,7 @@ export function mapOptions(
     normalize: normalizeOptions(normalize),
     reviewThreshold: 0.8,
     fallbackToHome: false,
+    titleMinSimilarity: 0.8,
     rules: [],
     overrides: [],
     ...overrides,
