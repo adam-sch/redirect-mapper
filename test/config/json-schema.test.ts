@@ -12,6 +12,12 @@ describe('config.schema.json', () => {
 
   it('lists every top-level section', () => {
     const schema = configJsonSchema() as { properties: Record<string, unknown> };
-    expect(Object.keys(schema.properties)).toEqual(['$schema', 'http', 'inventory', 'normalize']);
+    expect(Object.keys(schema.properties)).toEqual([
+      '$schema',
+      'http',
+      'inventory',
+      'normalize',
+      'map',
+    ]);
   });
 });

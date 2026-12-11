@@ -108,6 +108,40 @@ One row (CSV) or object (JSON) per URL:
 
 The JSON file has the same records (with redirect hops as objects) plus the effective config, every sitemap loaded or failed, robots.txt results per origin, and a summary. CSV cells that start with `=`, `+`, `-` or `@` get a leading `'`, so spreadsheet apps do not run page titles as formulas.
 
+### `map --old <file> --new <file>`
+
+```sh
+redirect-mapper map --old old.json --new new.json
+redirect-mapper map --old old.csv --new new.csv --json map.json --fail-on unmapped
+```
+
+Maps every old URL to a URL on the new site. Inputs are inventories of each site: the JSON from `inventory --json`, the inventory CSV, or a crawler export with a URL column (`url`, `address` or similar) and optional status, final URL, title and H1 columns. Only new URLs that answered 2xx without redirecting are used as targets. Origins are ignored when comparing, so an inventory of a preview deployment maps to production paths.
+
+Strategies run in order, and the first that finds exactly one new page wins:
+
+| `match_type` | Rule                                                                                                                                                 | Confidence |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ---------: |
+| `exact`      | Same path and query                                                                                                                                  |        1.0 |
+| `normalized` | Same path and query after the [`normalize` settings](#configuration)                                                                                 |       0.95 |
+| `slug`       | The only new page with the same last segment, compared without case, accents or punctuation (`caf%C3%A9-notes` matches `cafe-notes`)                 |        0.8 |
+| `slug`       | Several new pages share the slug, and one shares more parent segments with the old URL (`/products/storage/features` → `/platform/storage/features`) |        0.7 |
+
+Mappings below `map.reviewThreshold` (default 0.8) get `needs_review = true`. Slugs shorter than three characters or without a letter (`2`, `en`, `2024`) are never matched on. An old URL that already redirects inside the site is matched by the page it lands on, so the new redirect skips the old chain; the note says so. An old URL that redirects to another host is left unmapped with the reason `external_redirect`.
+
+URLs no strategy can map go to a separate list with a reason (`no_match`, `ambiguous` or `external_redirect`) and a suggested fallback: the new URL of the nearest parent path that was mapped or exists on the new site. The home page is never suggested unless `map.fallbackToHome` is set, because a redirect to the home page usually reads as a soft 404.
+
+| Option                   | Default        | Meaning                                                                                                      |
+| ------------------------ | -------------- | ------------------------------------------------------------------------------------------------------------ |
+| `--old <file>`           |                | Inventory of the old site                                                                                    |
+| `--new <file>`           |                | Inventory of the new site                                                                                    |
+| `--csv <file>`           | `map.csv`      | Mappings: `old_url`, `new_url`, `match_type`, `confidence`, `needs_review`, `old_title`, `new_title`, `note` |
+| `--unmapped <file>`      | `unmapped.csv` | Unmapped URLs: `old_url`, `old_status`, `old_title`, `reason`, `suggested_fallback`, `fallback_from`, `note` |
+| `--json <file>`          |                | Summary, mappings and unmapped URLs. Given any of the three outputs, only those are written.                 |
+| `--review-threshold <n>` | `0.8`          | Flag mappings below this confidence                                                                          |
+| `--fail-on <list>`       |                | `unmapped`, `review`: exit with code 1 when any are found                                                    |
+
+Rows keep the order of the old input, and the JSON has no timestamps, so the same inputs always give the same files.
+
 ### `report <inventory.json>`
 
 ```sh
@@ -181,6 +215,8 @@ A tested example is in [examples/redirect-mapper.config.json](examples/redirect-
 | `normalize.localePrefixes`      | `{}`                                                      | Prefix rewrites such as `{"/de/": "/de-de/"}` or `{"/en/": "/"}`                                                         |
 | `normalize.protocol`            | `"keep"`                                                  | `"keep"`, `"https"` or `"http"`                                                                                          |
 | `normalize.hostAliases`         | `{}`                                                      | Hosts rewritten to a canonical host                                                                                      |
+| `map.reviewThreshold`           | `0.8`                                                     | Mappings below this confidence are flagged for review                                                                    |
+| `map.fallbackToHome`            | `false`                                                   | Suggest the home page when no parent section maps                                                                        |
 
 Normalization only builds the comparison key in `normalized_url`; requests always use the URL as found. Fragments and credentials are always dropped from the key, and the schema rejects locale and host rules that would make normalizing twice give a different result.
 
@@ -211,6 +247,7 @@ flowchart LR
 | `src/sitemap`         | Streaming sitemap parser and loader                                |
 | `src/html`            | Streaming HTML field extractor                                     |
 | `src/inventory`       | Input sources, URL inspection, the crawl loop, records and summary |
+| `src/map`             | Page loading, match strategies and fallbacks for `map`             |
 | `src/output`          | Streaming CSV and JSON writers                                     |
 | `src/report`          | Inventory analysis and Markdown rendering                          |
 | `src/url`             | Normalization helpers                                              |

@@ -311,7 +311,9 @@ export async function runInventory(options: InventoryOptions): Promise<Inventory
             formatVersion: INVENTORY_FORMAT_VERSION,
             inputs: options.inputs,
             startedAt: new Date(startedAt).toISOString(),
-            config,
+            // Only the sections that shape an inventory, so the file does not
+            // change when settings for other commands do.
+            config: { http: config.http, inventory: config.inventory, normalize: config.normalize },
             sitemaps: loaded.sitemaps,
           },
           'urls',

@@ -256,12 +256,30 @@ const inventorySchema = z
   })
   .describe('Settings for the inventory command.');
 
+const mapSchema = z
+  .strictObject({
+    reviewThreshold: z
+      .number()
+      .min(0)
+      .max(1)
+      .default(0.8)
+      .describe('Mappings with a confidence below this are flagged for a person to review.'),
+    fallbackToHome: z
+      .boolean()
+      .default(false)
+      .describe(
+        'Suggest the home page as a fallback when no parent section maps. Off by default: a redirect to the home page usually reads as a soft 404.',
+      ),
+  })
+  .describe('Settings for the map command.');
+
 export const configSchema = z
   .strictObject({
     $schema: z.string().optional().describe('Path or URL of the JSON Schema, for editor support.'),
     http: httpSchema.prefault({}),
     inventory: inventorySchema.prefault({}),
     normalize: normalizeSchema.prefault({}),
+    map: mapSchema.prefault({}),
   })
   .describe('redirect-mapper configuration file.');
 
@@ -270,3 +288,4 @@ export type Config = z.output<typeof configSchema>;
 export type HttpConfig = Config['http'];
 export type InventoryConfig = Config['inventory'];
 export type NormalizeConfig = Config['normalize'];
+export type MapConfig = Config['map'];
