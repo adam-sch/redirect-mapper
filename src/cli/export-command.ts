@@ -93,6 +93,7 @@ Examples:
         origin: options.origin ?? null,
       });
       const output = format.render(result.redirects);
+      const { warnings, notes, omitted } = format.check(result.redirects);
       if (options.out === undefined) {
         io.stdout.write(output);
       } else {
@@ -107,7 +108,7 @@ Examples:
         result.duplicates > 0 ? plural(result.duplicates, 'duplicate') : null,
       ].filter((part): part is string => part !== null);
       logger.info(
-        `Exported ${plural(result.redirects.length, 'redirect')} as ${format.name}` +
+        `Exported ${plural(result.redirects.length - omitted, 'redirect')} as ${format.name}` +
           (options.out === undefined ? '' : ` to ${options.out}`) +
           (skipped.length > 0 ? `; skipped ${skipped.join(', ')}` : '') +
           '.',
@@ -124,7 +125,7 @@ Examples:
       }
       for (const loop of result.loops) logger.warn(`${loop} is part of a redirect loop; left out`);
 
-      const warnings = format.check(result.redirects);
+      for (const note of notes) logger.info(note);
       for (const warning of warnings) logger.warn(warning);
       const warned = warnings.length + result.conflicts.length + result.loops.length > 0;
       setExit(options.failOnWarning && warned ? ExitCode.Findings : ExitCode.Ok);
