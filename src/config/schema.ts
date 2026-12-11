@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ruleProblems } from '../map/rules.ts';
 import { prepareConfigSegments } from '../url/path.ts';
 import { DEFAULT_USER_AGENT } from '../version.ts';
 import { DEFAULT_INDEX_FILES, DEFAULT_TRACKING_PARAMS } from './defaults.ts';
@@ -269,6 +270,24 @@ const mapSchema = z
       .default(false)
       .describe(
         'Suggest the home page as a fallback when no parent section maps. Off by default: a redirect to the home page usually reads as a soft 404.',
+      ),
+    rules: z
+      .array(
+        z
+          .strictObject({
+            from: z
+              .string()
+              .min(1)
+              .describe('Old path pattern. :name matches one segment, :name* the rest.'),
+            to: z.string().min(1).describe('New path, using the parameters of "from".'),
+          })
+          .superRefine((rule, ctx) => {
+            for (const message of ruleProblems(rule)) ctx.addIssue({ code: 'custom', message });
+          }),
+      )
+      .default([])
+      .describe(
+        'Path-segment rewrite rules, tried in order, for example {"from": "/blog/:year/:month/:slug", "to": "/resources/blog/:slug"}. A rule only maps a URL when its result exists on the new site.',
       ),
   })
   .describe('Settings for the map command.');

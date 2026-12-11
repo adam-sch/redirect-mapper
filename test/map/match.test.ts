@@ -201,7 +201,7 @@ describe('mapPages', () => {
       needsReview: 0,
       unmapped: 1,
       withFallback: 0,
-      byMatchType: { exact: 2, normalized: 0, slug: 0 },
+      byMatchType: { override: 0, exact: 2, normalized: 0, rule: 0, slug: 0 },
       byReason: { no_match: 1, ambiguous: 0, external_redirect: 0 },
     });
   });

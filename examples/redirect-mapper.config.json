@@ -16,5 +16,13 @@
     "localePrefixes": { "/de/": "/de-de/" },
     "protocol": "https",
     "hostAliases": { "acme-cloud.example": "www.acme-cloud.example" }
+  },
+  "map": {
+    "reviewThreshold": 0.8,
+    "rules": [
+      { "from": "/blog/:year/:month/:slug", "to": "/resources/blog/:slug" },
+      { "from": "/products/:product/:rest*", "to": "/platform/:product/:rest*" },
+      { "from": "/resources/whitepapers/:slug", "to": "/resources/guides/:slug" }
+    ]
   }
 }

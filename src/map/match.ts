@@ -1,8 +1,11 @@
+import { CliError, ExitCode } from '../errors.ts';
 import { normalizeUrl, urlIdentity } from '../url/normalize.ts';
 import type { NormalizeOptions } from '../url/normalize.ts';
-import { pathSegments } from '../url/path.ts';
+import { normalizePath, pathSegments } from '../url/path.ts';
+import type { Override } from './overrides.ts';
 import { isTargetCandidate, subjectUrl } from './pages.ts';
 import type { Page } from './pages.ts';
+import type { PathRule } from './rules.ts';
 import { CONFIDENCE, MATCH_TYPES, UNMAPPED_REASONS } from './record.ts';
 import type { MatchType, Mapping, Unmapped, UnmappedReason } from './record.ts';
 import { foldSlug, isDistinctiveSlug } from './text.ts';
@@ -13,6 +16,10 @@ export interface MapOptions {
   readonly reviewThreshold: number;
   /** Suggest the new home page when no parent section maps. */
   readonly fallbackToHome: boolean;
+  /** Path-segment rules, tried in order. */
+  readonly rules: readonly PathRule[];
+  /** Manual mappings. They win over every strategy. */
+  readonly overrides: readonly Override[];
 }
 
 export interface MapSummary {
@@ -118,13 +125,39 @@ interface Miss {
   readonly note: string | null;
 }
 
-function findMatch(keys: UrlKeys, index: TargetIndex): Match | Miss {
+function findMatch(
+  keys: UrlKeys,
+  index: TargetIndex,
+  rules: readonly PathRule[],
+  normalize: NormalizeOptions,
+): Match | Miss {
   const exact = index.byIdentity.get(keys.identity);
   if (exact) return { target: exact, matchType: 'exact', confidence: CONFIDENCE.exact };
 
   const normalized = index.byNormalized.get(keys.normalized);
   if (normalized) {
     return { target: normalized, matchType: 'normalized', confidence: CONFIDENCE.normalized };
+  }
+
+  // A rule only counts when its result is a page on the new site: a rule
+  // that points at a page that was dropped must not create a broken redirect.
+  let ruleMiss: string | null = null;
+  for (const rule of rules) {
+    const rewritten = rule.match(keys.segments);
+    if (rewritten === null) continue;
+    const segments = pathSegments(normalizePath(`/${rewritten.join('/')}`, normalize)).filter(
+      (segment) => segment !== '',
+    );
+    const target = index.byPath.get(segments.join('/'));
+    if (target) {
+      return {
+        target,
+        matchType: 'rule',
+        confidence: CONFIDENCE.rule,
+        note: `rule ${rule.from} → ${rule.to}`,
+      };
+    }
+    ruleMiss ??= `rule ${rule.from} gives /${segments.join('/')}, which is not on the new site`;
   }
 
   if (keys.slug !== null) {
@@ -145,11 +178,14 @@ function findMatch(keys: UrlKeys, index: TargetIndex): Match | Miss {
       }
       return {
         reason: 'ambiguous',
-        note: `slug "${keys.slug}" matches ${String(candidates.length)} new pages`,
+        note: joinNotes(
+          ruleMiss,
+          `slug "${keys.slug}" matches ${String(candidates.length)} new pages`,
+        ),
       };
     }
   }
-  return { reason: 'no_match', note: null };
+  return { reason: 'no_match', note: ruleMiss };
 }
 
 function parentSlugs(keys: UrlKeys): Set<string> {
@@ -196,6 +232,114 @@ function oldStatusNote(page: Page): string | null {
   return null;
 }
 
+function primaryOrigin(pages: readonly Page[]): string | null {
+  const counts = new Map<string, number>();
+  let best: string | null = null;
+  let bestCount = 0;
+  for (const page of pages) {
+    const origin = new URL(page.url).origin;
+    const value = (counts.get(origin) ?? 0) + 1;
+    counts.set(origin, value);
+    if (value > bestCount) {
+      best = origin;
+      bestCount = value;
+    }
+  }
+  return best;
+}
+
+interface CompiledOverride {
+  readonly override: Override;
+  readonly oldUrl: string;
+  readonly newUrl: string;
+  readonly mapping: (page: Page | null) => Mapping;
+}
+
+/** Overrides keyed by the normalized path of their old URL. */
+class OverrideTable {
+  readonly #byKey = new Map<string, CompiledOverride>();
+  readonly #used = new Set<CompiledOverride>();
+  readonly #normalize: NormalizeOptions;
+
+  constructor(
+    options: MapOptions,
+    index: TargetIndex,
+    oldOrigin: string | null,
+    newOrigin: string | null,
+  ) {
+    this.#normalize = options.normalize;
+    const problems: string[] = [];
+    for (const override of options.overrides) {
+      const oldUrl = resolve(override.old, oldOrigin);
+      const target = resolve(override.new, newOrigin);
+      if (oldUrl === null || target === null) {
+        problems.push(
+          `line ${String(override.line)}: a path needs inventories to take its origin from`,
+        );
+        continue;
+      }
+      const oldKeys = urlKeys(oldUrl, options.normalize);
+      if (oldKeys === null) {
+        problems.push(`line ${String(override.line)}: ${override.old} is not a valid URL`);
+        continue;
+      }
+      // A path is looked up on the new site. An absolute URL is kept as given,
+      // and only looked up (for its title) when it is on the new site's origin.
+      const onNewSite = override.new.startsWith('/') || new URL(target).origin === newOrigin;
+      const targetKeys = onNewSite ? urlKeys(target, options.normalize) : null;
+      const found = targetKeys ? index.byNormalized.get(targetKeys.normalized) : undefined;
+      const newUrl = found?.page.url ?? target;
+      const missingNote = found || !onNewSite ? null : 'target not in the new inventory';
+      const existing = this.#byKey.get(oldKeys.normalized);
+      if (existing) {
+        problems.push(
+          `line ${String(override.line)}: ${override.old} is already overridden on line ${String(existing.override.line)}`,
+        );
+        continue;
+      }
+      this.#byKey.set(oldKeys.normalized, {
+        override,
+        oldUrl,
+        newUrl,
+        mapping: (page) => ({
+          oldUrl: page?.url ?? oldUrl,
+          newUrl,
+          matchType: 'override',
+          confidence: CONFIDENCE.override,
+          needsReview: false,
+          oldTitle: page?.title ?? null,
+          newTitle: found?.page.title ?? null,
+          note: joinNotes(
+            `overrides line ${String(override.line)}`,
+            page ? null : 'not in the old inventory',
+            missingNote,
+          ),
+        }),
+      });
+    }
+    if (problems.length > 0) {
+      throw new CliError(`Invalid overrides:\n  ${problems.join('\n  ')}`, ExitCode.Usage);
+    }
+  }
+
+  /** The override for an old URL, marked as used. Each override applies to every URL with its key. */
+  take(url: string): CompiledOverride | undefined {
+    const keys = urlKeys(url, this.#normalize);
+    const found = keys ? this.#byKey.get(keys.normalized) : undefined;
+    if (found) this.#used.add(found);
+    return found;
+  }
+
+  unused(): CompiledOverride[] {
+    return [...this.#byKey.values()].filter((override) => !this.#used.has(override));
+  }
+}
+
+function resolve(value: string, origin: string | null): string | null {
+  if (!value.startsWith('/')) return value;
+  return origin === null ? null : new URL(value, origin).href;
+}
+
 interface Pending {
   readonly page: Page;
   readonly keys: UrlKeys | null;
@@ -215,6 +359,12 @@ export function mapPages(
   options: MapOptions,
 ): MapResult {
   const index = new TargetIndex(newPages, options.normalize);
+  const overrides = new OverrideTable(
+    options,
+    index,
+    primaryOrigin(oldPages),
+    primaryOrigin(newPages),
+  );
   const mappings: Mapping[] = [];
   const pending: Pending[] = [];
   /** New URL for each mapped old path, for fallbacks. */
@@ -234,8 +384,14 @@ export function mapPages(
     const subject = subjectUrl(page);
     const keys = urlKeys(subject, options.normalize);
     const viaRedirect = subject === page.url ? null : `follows the existing redirect to ${subject}`;
+    const override = keys ? overrides.take(page.url) : undefined;
+    if (override) {
+      mappings.push(override.mapping(page));
+      if (keys) addFirst(mappedPaths, keys.segments.join('/'), override.newUrl);
+      continue;
+    }
     const result: Match | Miss = keys
-      ? findMatch(keys, index)
+      ? findMatch(keys, index, options.rules, options.normalize)
       : { reason: 'no_match', note: 'not a valid URL' };
 
     if (!isMatch(result)) {
@@ -260,6 +416,9 @@ export function mapPages(
     });
     if (keys) addFirst(mappedPaths, keys.segments.join('/'), result.target.page.url);
   }
+
+  // Overrides for URLs the old inventory does not list still become mappings.
+  for (const override of overrides.unused()) mappings.push(override.mapping(null));
 
   const home = index.byPath.get('');
   const unmapped = pending.map((row): Unmapped => {
