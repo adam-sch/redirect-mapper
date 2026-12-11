@@ -38,18 +38,28 @@ export function codeSpan(text: string): string {
   return `${fence}${padded.replaceAll('|', '\\|')}${fence}`;
 }
 
-function count(value: number): string {
+export function count(value: number): string {
   return value.toLocaleString('en-US');
 }
 
-class MarkdownBuilder {
+export class MarkdownBuilder {
   readonly #lines: string[] = [];
-  readonly #origin: string | null;
+  readonly #origins: readonly string[];
   readonly #limit: number;
+  readonly #moreHint: string;
 
-  constructor(origin: string | null, limit: number) {
-    this.#origin = origin;
+  /**
+   * URLs on `origins` are shown as paths. `moreHint` follows the count of
+   * rows a table leaves out.
+   */
+  constructor(
+    origins: readonly string[],
+    limit: number,
+    moreHint = 'See the inventory CSV or JSON for the full list.',
+  ) {
+    this.#origins = origins;
     this.#limit = limit;
+    this.#moreHint = moreHint;
   }
 
   line(text = ''): void {
@@ -62,13 +72,11 @@ class MarkdownBuilder {
     this.line();
   }
 
-  /** A URL as a code span, shortened to its path when it is on the main origin. */
+  /** A URL as a code span, shortened to its path when it is on one of the main origins. */
   url(value: string | null): string {
     if (value === null) return '';
-    if (this.#origin !== null && value.startsWith(`${this.#origin}/`)) {
-      return codeSpan(value.slice(this.#origin.length));
-    }
-    return codeSpan(value);
+    const origin = this.#origins.find((candidate) => value.startsWith(`${candidate}/`));
+    return codeSpan(origin === undefined ? value : value.slice(origin.length));
   }
 
   text(value: string | null): string {
@@ -88,9 +96,7 @@ class MarkdownBuilder {
     for (const row of shown) this.line(`| ${row.join(' | ')} |`);
     if (rows.length > shown.length) {
       this.line();
-      this.line(
-        `...and ${count(rows.length - shown.length)} more. See the inventory CSV or JSON for the full list.`,
-      );
+      this.line(`...and ${count(rows.length - shown.length)} more. ${this.#moreHint}`);
     }
     this.line();
   }
@@ -151,7 +157,7 @@ function chainText(md: MarkdownBuilder, record: InventoryRecord): string {
  */
 export function renderMarkdown(analysis: InventoryAnalysis, options: MarkdownOptions): string {
   const { file, summary } = analysis;
-  const md = new MarkdownBuilder(analysis.origin, options.limit);
+  const md = new MarkdownBuilder(analysis.origin === null ? [] : [analysis.origin], options.limit);
   const status = (record: InventoryRecord): string =>
     record.status === null ? '' : String(record.status);
   const finalStatus = (record: InventoryRecord): string =>

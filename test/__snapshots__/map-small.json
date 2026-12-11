@@ -1,0 +1,988 @@
+{
+  "tool": "redirect-mapper",
+  "version": "0.1.0",
+  "kind": "map",
+  "formatVersion": 1,
+  "inputs": {
+    "old": "old.json",
+    "new": "new.json",
+    "overrides": "examples/acme-cloud-overrides.csv"
+  },
+  "config": {
+    "map": {
+      "reviewThreshold": 0.8,
+      "fallbackToHome": false,
+      "titleMinSimilarity": 0.8,
+      "rules": [
+        {
+          "from": "/blog/:year/:month/:slug",
+          "to": "/resources/blog/:slug"
+        },
+        {
+          "from": "/products/:product/:rest*",
+          "to": "/platform/:product/:rest*"
+        },
+        {
+          "from": "/resources/whitepapers/:slug",
+          "to": "/resources/guides/:slug"
+        }
+      ]
+    },
+    "normalize": {
+      "lowercase": true,
+      "trailingSlash": "strip",
+      "indexFiles": [
+        "index.html",
+        "index.htm",
+        "index.php",
+        "default.aspx"
+      ],
+      "collapseSlashes": true,
+      "query": {
+        "allow": null,
+        "drop": [
+          "utm_*",
+          "gclid",
+          "gbraid",
+          "wbraid",
+          "dclid",
+          "fbclid",
+          "msclkid",
+          "twclid",
+          "ttclid",
+          "li_fat_id",
+          "mc_cid",
+          "mc_eid",
+          "_ga",
+          "_gl",
+          "_hsenc",
+          "_hsmi",
+          "hsa_*",
+          "mkt_tok",
+          "yclid",
+          "igshid",
+          "srsltid"
+        ],
+        "sort": true
+      },
+      "localePrefixes": {
+        "/de/": "/de-de/"
+      },
+      "protocol": "keep",
+      "hostAliases": {}
+    }
+  },
+  "summary": {
+    "oldUrls": 91,
+    "newPages": 62,
+    "mapped": 69,
+    "needsReview": 3,
+    "unmapped": 22,
+    "withFallback": 12,
+    "byMatchType": {
+      "override": 5,
+      "exact": 11,
+      "normalized": 9,
+      "rule": 18,
+      "slug": 18,
+      "title": 8
+    },
+    "byReason": {
+      "no_match": 19,
+      "ambiguous": 2,
+      "external_redirect": 1
+    }
+  },
+  "mappings": [
+    {
+      "oldUrl": "https://old.acme-cloud.example/",
+      "newUrl": "https://www.acme-cloud.example/",
+      "matchType": "exact",
+      "confidence": 1,
+      "needsReview": false,
+      "oldTitle": "Acme Cloud | Acme Cloud",
+      "newTitle": "Acme Cloud | Acme Cloud",
+      "note": null
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/pricing",
+      "newUrl": "https://www.acme-cloud.example/pricing",
+      "matchType": "exact",
+      "confidence": 1,
+      "needsReview": false,
+      "oldTitle": "Pricing | Acme Cloud",
+      "newTitle": "Pricing | Acme Cloud",
+      "note": null
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/resources/",
+      "newUrl": "https://www.acme-cloud.example/resources",
+      "matchType": "normalized",
+      "confidence": 0.95,
+      "needsReview": false,
+      "oldTitle": "Resources | Acme Cloud",
+      "newTitle": "Resources | Acme Cloud",
+      "note": null
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/solutions/",
+      "newUrl": "https://www.acme-cloud.example/industries",
+      "matchType": "title",
+      "confidence": 0.85,
+      "needsReview": false,
+      "oldTitle": "Solutions | Acme Cloud",
+      "newTitle": "Solutions | Acme Cloud",
+      "note": "title similarity 1.00"
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/solutions/fintech",
+      "newUrl": "https://www.acme-cloud.example/industries/fintech",
+      "matchType": "slug",
+      "confidence": 0.8,
+      "needsReview": false,
+      "oldTitle": "Acme Cloud for Fintech | Acme Cloud",
+      "newTitle": "Acme Cloud for Fintech | Acme Cloud",
+      "note": null
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/solutions/healthcare",
+      "newUrl": "https://www.acme-cloud.example/industries/healthcare",
+      "matchType": "slug",
+      "confidence": 0.8,
+      "needsReview": false,
+      "oldTitle": "Acme Cloud for Healthcare | Acme Cloud",
+      "newTitle": "Acme Cloud for Healthcare | Acme Cloud",
+      "note": null
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/solutions/website-acceleration",
+      "newUrl": "https://www.acme-cloud.example/use-cases/website-acceleration",
+      "matchType": "slug",
+      "confidence": 0.8,
+      "needsReview": false,
+      "oldTitle": "Website Acceleration | Acme Cloud",
+      "newTitle": "Website Acceleration | Acme Cloud",
+      "note": null
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/solutions/data-backup",
+      "newUrl": "https://www.acme-cloud.example/use-cases/data-backup",
+      "matchType": "slug",
+      "confidence": 0.8,
+      "needsReview": false,
+      "oldTitle": "Data Backup | Acme Cloud",
+      "newTitle": "Data Backup | Acme Cloud",
+      "note": null
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/legal/privacy",
+      "newUrl": "https://www.acme-cloud.example/legal/privacy",
+      "matchType": "exact",
+      "confidence": 1,
+      "needsReview": false,
+      "oldTitle": "Privacy Policy | Acme Cloud",
+      "newTitle": "Privacy Policy | Acme Cloud",
+      "note": null
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/legal/terms",
+      "newUrl": "https://www.acme-cloud.example/legal/terms",
+      "matchType": "exact",
+      "confidence": 1,
+      "needsReview": false,
+      "oldTitle": "Terms of Service | Acme Cloud",
+      "newTitle": "Terms of Service | Acme Cloud",
+      "note": null
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/legal/cookies",
+      "newUrl": "https://www.acme-cloud.example/legal/cookies",
+      "matchType": "exact",
+      "confidence": 1,
+      "needsReview": false,
+      "oldTitle": "Cookie Policy | Acme Cloud",
+      "newTitle": "Cookie Policy | Acme Cloud",
+      "note": null
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/legal/dpa",
+      "newUrl": "https://www.acme-cloud.example/legal/dpa",
+      "matchType": "exact",
+      "confidence": 1,
+      "needsReview": false,
+      "oldTitle": null,
+      "newTitle": "Data Processing Addendum | Acme Cloud",
+      "note": null
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/de/",
+      "newUrl": "https://www.acme-cloud.example/de-de",
+      "matchType": "normalized",
+      "confidence": 0.95,
+      "needsReview": false,
+      "oldTitle": "Acme Cloud Deutschland | Acme Cloud",
+      "newTitle": "Acme Cloud Deutschland | Acme Cloud",
+      "note": null
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/de/products/edge-cache",
+      "newUrl": "https://www.acme-cloud.example/de-de/platform/content-delivery",
+      "matchType": "title",
+      "confidence": 0.85,
+      "needsReview": false,
+      "oldTitle": "Edge Cache (Deutsch) | Acme Cloud",
+      "newTitle": "Edge Cache (Deutsch) | Acme Cloud",
+      "note": "title similarity 1.00"
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/de/products/object-storage",
+      "newUrl": "https://www.acme-cloud.example/de-de/platform/object-storage",
+      "matchType": "slug",
+      "confidence": 0.7,
+      "needsReview": true,
+      "oldTitle": "Object Storage (Deutsch) | Acme Cloud",
+      "newTitle": "Object Storage (Deutsch) | Acme Cloud",
+      "note": "slug \"object-storage\" matches 2 new pages; chose the one closest in path"
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/de/company/about-us",
+      "newUrl": "https://www.acme-cloud.example/de-de/about",
+      "matchType": "title",
+      "confidence": 0.85,
+      "needsReview": false,
+      "oldTitle": "Über uns | Acme Cloud",
+      "newTitle": "Über uns | Acme Cloud",
+      "note": "title similarity 1.00"
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/plans",
+      "newUrl": "https://www.acme-cloud.example/pricing",
+      "matchType": "exact",
+      "confidence": 1,
+      "needsReview": false,
+      "oldTitle": "Pricing | Acme Cloud",
+      "newTitle": "Pricing | Acme Cloud",
+      "note": "follows the existing redirect to https://old.acme-cloud.example/pricing"
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/Company/About-Us",
+      "newUrl": "https://www.acme-cloud.example/about",
+      "matchType": "override",
+      "confidence": 1,
+      "needsReview": false,
+      "oldTitle": "About Us | Acme Cloud",
+      "newTitle": "Company | Acme Cloud",
+      "note": "overrides line 3"
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/promo",
+      "newUrl": "https://www.acme-cloud.example/pricing",
+      "matchType": "exact",
+      "confidence": 1,
+      "needsReview": false,
+      "oldTitle": "Pricing | Acme Cloud",
+      "newTitle": "Pricing | Acme Cloud",
+      "note": "follows the existing redirect to https://old.acme-cloud.example/pricing"
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/products/",
+      "newUrl": "https://www.acme-cloud.example/platform",
+      "matchType": "title",
+      "confidence": 0.85,
+      "needsReview": false,
+      "oldTitle": "Products | Acme Cloud",
+      "newTitle": "Products | Acme Cloud",
+      "note": "title similarity 1.00"
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/products/edge-cache",
+      "newUrl": "https://www.acme-cloud.example/platform/content-delivery",
+      "matchType": "override",
+      "confidence": 1,
+      "needsReview": false,
+      "oldTitle": "Edge Cache | Acme Cloud",
+      "newTitle": "Content Delivery | Acme Cloud",
+      "note": "overrides line 4"
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/products/edge-cache/features",
+      "newUrl": "https://www.acme-cloud.example/platform/content-delivery/features",
+      "matchType": "title",
+      "confidence": 0.85,
+      "needsReview": false,
+      "oldTitle": "Edge Cache Features | Acme Cloud",
+      "newTitle": "Edge Cache Features | Acme Cloud",
+      "note": "title similarity 1.00"
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/products/edge-cache/integrations",
+      "newUrl": "https://www.acme-cloud.example/platform/content-delivery/integrations",
+      "matchType": "title",
+      "confidence": 0.85,
+      "needsReview": false,
+      "oldTitle": "Edge Cache Integrations | Acme Cloud",
+      "newTitle": "Edge Cache Integrations | Acme Cloud",
+      "note": "title similarity 1.00"
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/products/object-storage",
+      "newUrl": "https://www.acme-cloud.example/platform/object-storage",
+      "matchType": "rule",
+      "confidence": 0.9,
+      "needsReview": false,
+      "oldTitle": "Object Storage | Acme Cloud",
+      "newTitle": "Object Storage | Acme Cloud",
+      "note": "rule /products/:product/:rest* → /platform/:product/:rest*"
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/products/object-storage/features",
+      "newUrl": "https://www.acme-cloud.example/platform/object-storage/features",
+      "matchType": "rule",
+      "confidence": 0.9,
+      "needsReview": false,
+      "oldTitle": "Object Storage Features | Acme Cloud",
+      "newTitle": "Object Storage Features | Acme Cloud",
+      "note": "rule /products/:product/:rest* → /platform/:product/:rest*"
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/products/object-storage/integrations",
+      "newUrl": "https://www.acme-cloud.example/platform/object-storage/integrations",
+      "matchType": "rule",
+      "confidence": 0.9,
+      "needsReview": false,
+      "oldTitle": "Object Storage Integrations | Acme Cloud",
+      "newTitle": "Object Storage Integrations | Acme Cloud",
+      "note": "rule /products/:product/:rest* → /platform/:product/:rest*"
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/products/object-storage/faq",
+      "newUrl": "https://www.acme-cloud.example/platform/object-storage",
+      "matchType": "title",
+      "confidence": 0.75,
+      "needsReview": true,
+      "oldTitle": "Object Storage FAQ | Acme Cloud",
+      "newTitle": "Object Storage | Acme Cloud",
+      "note": "title similarity 0.88"
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/products/managed-postgres",
+      "newUrl": "https://www.acme-cloud.example/platform/managed-postgres",
+      "matchType": "rule",
+      "confidence": 0.9,
+      "needsReview": false,
+      "oldTitle": "Managed Postgres | Acme Cloud",
+      "newTitle": "Managed Postgres | Acme Cloud",
+      "note": "rule /products/:product/:rest* → /platform/:product/:rest*"
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/products/managed-postgres/features",
+      "newUrl": "https://www.acme-cloud.example/platform/managed-postgres/features",
+      "matchType": "rule",
+      "confidence": 0.9,
+      "needsReview": false,
+      "oldTitle": "Managed Postgres Features | Acme Cloud",
+      "newTitle": "Managed Postgres Features | Acme Cloud",
+      "note": "rule /products/:product/:rest* → /platform/:product/:rest*"
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/products/managed-postgres/integrations",
+      "newUrl": "https://www.acme-cloud.example/platform/managed-postgres/integrations",
+      "matchType": "rule",
+      "confidence": 0.9,
+      "needsReview": false,
+      "oldTitle": "Managed Postgres Integrations | Acme Cloud",
+      "newTitle": "Managed Postgres Integrations | Acme Cloud",
+      "note": "rule /products/:product/:rest* → /platform/:product/:rest*"
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/products/managed-postgres/faq",
+      "newUrl": "https://www.acme-cloud.example/platform/managed-postgres",
+      "matchType": "title",
+      "confidence": 0.76,
+      "needsReview": true,
+      "oldTitle": "Managed Postgres FAQ | Acme Cloud",
+      "newTitle": "Managed Postgres | Acme Cloud",
+      "note": "title similarity 0.89"
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/blog/",
+      "newUrl": "https://www.acme-cloud.example/resources/blog",
+      "matchType": "slug",
+      "confidence": 0.8,
+      "needsReview": false,
+      "oldTitle": "Blog | Acme Cloud",
+      "newTitle": "Blog | Acme Cloud",
+      "note": null
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/blog/category/engineering",
+      "newUrl": "https://www.acme-cloud.example/resources/blog/topic/engineering",
+      "matchType": "slug",
+      "confidence": 0.8,
+      "needsReview": false,
+      "oldTitle": "Engineering posts | Acme Cloud",
+      "newTitle": "Engineering posts | Acme Cloud",
+      "note": null
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/blog/category/product-news",
+      "newUrl": "https://www.acme-cloud.example/resources/blog/topic/product-news",
+      "matchType": "slug",
+      "confidence": 0.8,
+      "needsReview": false,
+      "oldTitle": "Product News posts | Acme Cloud",
+      "newTitle": "Product News posts | Acme Cloud",
+      "note": null
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/blog/2020/03/safer-deploys-what-we-learned",
+      "newUrl": "https://www.acme-cloud.example/resources/blog/safer-deploys-what-we-learned",
+      "matchType": "rule",
+      "confidence": 0.9,
+      "needsReview": false,
+      "oldTitle": "Safer Deploys: What We Learned | Acme Cloud",
+      "newTitle": "Safer Deploys: What We Learned | Acme Cloud",
+      "note": "rule /blog/:year/:month/:slug → /resources/blog/:slug"
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/blog/2020/10/cheaper-deploys-what-we-learned",
+      "newUrl": "https://www.acme-cloud.example/resources/blog/cheaper-deploys-what-we-learned",
+      "matchType": "rule",
+      "confidence": 0.9,
+      "needsReview": false,
+      "oldTitle": "Cheaper Deploys: What We Learned | Acme Cloud",
+      "newTitle": "Cheaper Deploys: What We Learned | Acme Cloud",
+      "note": "rule /blog/:year/:month/:slug → /resources/blog/:slug"
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/blog/2021/05/smarter-deploys-what-we-learned",
+      "newUrl": "https://www.acme-cloud.example/resources/blog/smarter-deploys-what-we-learned",
+      "matchType": "rule",
+      "confidence": 0.9,
+      "needsReview": false,
+      "oldTitle": "Smarter Deploys: What We Learned | Acme Cloud",
+      "newTitle": "Smarter Deploys: What We Learned | Acme Cloud",
+      "note": "rule /blog/:year/:month/:slug → /resources/blog/:slug"
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/blog/2021/12/quieter-deploys-what-we-learned",
+      "newUrl": "https://www.acme-cloud.example/resources/blog/quieter-deploys-what-we-learned",
+      "matchType": "rule",
+      "confidence": 0.9,
+      "needsReview": false,
+      "oldTitle": "Quieter Deploys: What We Learned | Acme Cloud",
+      "newTitle": "Quieter Deploys: What We Learned | Acme Cloud",
+      "note": "rule /blog/:year/:month/:slug → /resources/blog/:slug"
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/blog/2022/07/leaner-deploys-what-we-learned",
+      "newUrl": "https://www.acme-cloud.example/resources/blog/leaner-deploys-what-we-learned",
+      "matchType": "rule",
+      "confidence": 0.9,
+      "needsReview": false,
+      "oldTitle": "Leaner Deploys: What We Learned | Acme Cloud",
+      "newTitle": "Leaner Deploys: What We Learned | Acme Cloud",
+      "note": "rule /blog/:year/:month/:slug → /resources/blog/:slug"
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/blog/2023/02/sturdier-deploys-what-we-learned",
+      "newUrl": "https://www.acme-cloud.example/resources/blog/sturdier-deploys-what-we-learned",
+      "matchType": "rule",
+      "confidence": 0.9,
+      "needsReview": false,
+      "oldTitle": "Sturdier Deploys: What We Learned | Acme Cloud",
+      "newTitle": "Sturdier Deploys: What We Learned | Acme Cloud",
+      "note": "rule /blog/:year/:month/:slug → /resources/blog/:slug"
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/blog/2023/09/clearer-deploys-what-we-learned",
+      "newUrl": "https://www.acme-cloud.example/resources/blog/clearer-deploys-what-we-learned",
+      "matchType": "rule",
+      "confidence": 0.9,
+      "needsReview": false,
+      "oldTitle": "Clearer Deploys: What We Learned | Acme Cloud",
+      "newTitle": "Clearer Deploys: What We Learned | Acme Cloud",
+      "note": "rule /blog/:year/:month/:slug → /resources/blog/:slug"
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/blog/2024/04/calmer-deploys-what-we-learned",
+      "newUrl": "https://www.acme-cloud.example/resources/blog/calmer-deploys-what-we-learned",
+      "matchType": "rule",
+      "confidence": 0.9,
+      "needsReview": false,
+      "oldTitle": "Calmer Deploys: What We Learned | Acme Cloud",
+      "newTitle": "Calmer Deploys: What We Learned | Acme Cloud",
+      "note": "rule /blog/:year/:month/:slug → /resources/blog/:slug"
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/blog/2024/11/faster-backups-what-we-learned",
+      "newUrl": "https://www.acme-cloud.example/resources/blog/faster-backups-what-we-learned",
+      "matchType": "rule",
+      "confidence": 0.9,
+      "needsReview": false,
+      "oldTitle": "Faster Backups: What We Learned | Acme Cloud",
+      "newTitle": "Faster Backups: What We Learned | Acme Cloud",
+      "note": "rule /blog/:year/:month/:slug → /resources/blog/:slug"
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/blog/2025/06/simpler-backups-what-we-learned",
+      "newUrl": "https://www.acme-cloud.example/resources/blog/simpler-backups-what-we-learned",
+      "matchType": "rule",
+      "confidence": 0.9,
+      "needsReview": false,
+      "oldTitle": "Simpler Backups: What We Learned | Acme Cloud",
+      "newTitle": "Simpler Backups: What We Learned | Acme Cloud",
+      "note": "rule /blog/:year/:month/:slug → /resources/blog/:slug"
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/blog/2022/05/caf%c3%a9-launch-notes",
+      "newUrl": "https://www.acme-cloud.example/resources/blog/cafe-launch-notes",
+      "matchType": "slug",
+      "confidence": 0.8,
+      "needsReview": false,
+      "oldTitle": "Café launch notes | Acme Cloud",
+      "newTitle": "Café launch notes | Acme Cloud",
+      "note": null
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/docs/getting-started/",
+      "newUrl": "https://www.acme-cloud.example/docs/getting-started",
+      "matchType": "normalized",
+      "confidence": 0.95,
+      "needsReview": false,
+      "oldTitle": "Getting Started documentation | Acme Cloud",
+      "newTitle": "Getting Started documentation | Acme Cloud",
+      "note": null
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/docs/getting-started/quickstart/",
+      "newUrl": "https://www.acme-cloud.example/docs/getting-started/quickstart",
+      "matchType": "normalized",
+      "confidence": 0.95,
+      "needsReview": false,
+      "oldTitle": "Getting Started: Quickstart | Acme Cloud",
+      "newTitle": "Getting Started: Quickstart | Acme Cloud",
+      "note": null
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/docs/getting-started/caching-1/",
+      "newUrl": "https://www.acme-cloud.example/docs/getting-started/caching-1",
+      "matchType": "normalized",
+      "confidence": 0.95,
+      "needsReview": false,
+      "oldTitle": "Getting Started: Caching 1 | Acme Cloud",
+      "newTitle": "Getting Started: Caching 1 | Acme Cloud",
+      "note": null
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/docs/storage/",
+      "newUrl": "https://www.acme-cloud.example/docs/storage",
+      "matchType": "normalized",
+      "confidence": 0.95,
+      "needsReview": false,
+      "oldTitle": "Storage documentation | Acme Cloud",
+      "newTitle": "Storage documentation | Acme Cloud",
+      "note": null
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/docs/storage/quickstart/",
+      "newUrl": "https://www.acme-cloud.example/docs/storage/quickstart",
+      "matchType": "normalized",
+      "confidence": 0.95,
+      "needsReview": false,
+      "oldTitle": "Storage: Quickstart | Acme Cloud",
+      "newTitle": "Storage: Quickstart | Acme Cloud",
+      "note": null
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/docs/storage/migrations-1/",
+      "newUrl": "https://www.acme-cloud.example/docs/storage/migrations-1",
+      "matchType": "normalized",
+      "confidence": 0.95,
+      "needsReview": false,
+      "oldTitle": "Storage: Migrations 1 | Acme Cloud",
+      "newTitle": "Storage: Migrations 1 | Acme Cloud",
+      "note": null
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/docs/getting-started/quickstart",
+      "newUrl": "https://www.acme-cloud.example/docs/getting-started/quickstart",
+      "matchType": "normalized",
+      "confidence": 0.95,
+      "needsReview": false,
+      "oldTitle": "Getting Started: Quickstart | Acme Cloud",
+      "newTitle": "Getting Started: Quickstart | Acme Cloud",
+      "note": "follows the existing redirect to https://old.acme-cloud.example/docs/getting-started/quickstart/"
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/company/",
+      "newUrl": "https://www.acme-cloud.example/about",
+      "matchType": "override",
+      "confidence": 1,
+      "needsReview": false,
+      "oldTitle": "Company | Acme Cloud",
+      "newTitle": "Company | Acme Cloud",
+      "note": "overrides line 2"
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/company/about-us",
+      "newUrl": "https://www.acme-cloud.example/about",
+      "matchType": "override",
+      "confidence": 1,
+      "needsReview": false,
+      "oldTitle": "About Us | Acme Cloud",
+      "newTitle": "Company | Acme Cloud",
+      "note": "overrides line 3"
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/company/careers",
+      "newUrl": "https://www.acme-cloud.example/careers",
+      "matchType": "slug",
+      "confidence": 0.8,
+      "needsReview": false,
+      "oldTitle": "Careers | Acme Cloud",
+      "newTitle": "Careers | Acme Cloud",
+      "note": null
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/company/contact",
+      "newUrl": "https://www.acme-cloud.example/contact",
+      "matchType": "slug",
+      "confidence": 0.8,
+      "needsReview": false,
+      "oldTitle": "Contact | Acme Cloud",
+      "newTitle": "Contact | Acme Cloud",
+      "note": null
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/company/index.html",
+      "newUrl": "https://www.acme-cloud.example/about",
+      "matchType": "override",
+      "confidence": 1,
+      "needsReview": false,
+      "oldTitle": "Company | Acme Cloud",
+      "newTitle": "Company | Acme Cloud",
+      "note": "overrides line 2"
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/company/careers/senior-platform-engineer",
+      "newUrl": "https://www.acme-cloud.example/careers/senior-platform-engineer",
+      "matchType": "slug",
+      "confidence": 0.8,
+      "needsReview": false,
+      "oldTitle": "Senior Platform Engineer | Acme Cloud",
+      "newTitle": "Senior Platform Engineer | Acme Cloud",
+      "note": null
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/company/press/acme-cloud-announces-edge-cache-update-1",
+      "newUrl": "https://www.acme-cloud.example/newsroom/acme-cloud-announces-edge-cache-update-1",
+      "matchType": "slug",
+      "confidence": 0.8,
+      "needsReview": false,
+      "oldTitle": "Acme Cloud announces Edge Cache update 1 | Acme Cloud",
+      "newTitle": "Acme Cloud announces Edge Cache update 1 | Acme Cloud",
+      "note": null
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/company/press/acme-cloud-announces-object-storage-update-2",
+      "newUrl": "https://www.acme-cloud.example/newsroom/acme-cloud-announces-object-storage-update-2",
+      "matchType": "slug",
+      "confidence": 0.8,
+      "needsReview": false,
+      "oldTitle": "Acme Cloud announces Object Storage update 2 | Acme Cloud",
+      "newTitle": "Acme Cloud announces Object Storage update 2 | Acme Cloud",
+      "note": null
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/resources/whitepapers/the-deploys-handbook-volume-1",
+      "newUrl": "https://www.acme-cloud.example/resources/guides/the-deploys-handbook-volume-1",
+      "matchType": "rule",
+      "confidence": 0.9,
+      "needsReview": false,
+      "oldTitle": "The Deploys Handbook, Volume 1 | Acme Cloud",
+      "newTitle": "The Deploys Handbook, Volume 1 | Acme Cloud",
+      "note": "rule /resources/whitepapers/:slug → /resources/guides/:slug"
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/resources/whitepapers/the-backups-handbook-volume-2",
+      "newUrl": "https://www.acme-cloud.example/resources/guides/the-backups-handbook-volume-2",
+      "matchType": "rule",
+      "confidence": 0.9,
+      "needsReview": false,
+      "oldTitle": "The Backups Handbook, Volume 2 | Acme Cloud",
+      "newTitle": "The Backups Handbook, Volume 2 | Acme Cloud",
+      "note": "rule /resources/whitepapers/:slug → /resources/guides/:slug"
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/resources/webinars/acme-cloud-live-1",
+      "newUrl": "https://www.acme-cloud.example/resources/webinars/acme-cloud-live-1",
+      "matchType": "exact",
+      "confidence": 1,
+      "needsReview": false,
+      "oldTitle": "Acme Cloud Live | Acme Cloud",
+      "newTitle": "Acme Cloud Live | Acme Cloud",
+      "note": null
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/resources/webinars/webinar-caching-in-practice-2",
+      "newUrl": "https://www.acme-cloud.example/resources/webinars/webinar-caching-in-practice-2",
+      "matchType": "exact",
+      "confidence": 1,
+      "needsReview": false,
+      "oldTitle": "Webinar: Caching in Practice | Acme Cloud",
+      "newTitle": "Webinar: Caching in Practice | Acme Cloud",
+      "note": null
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/resources/webinars/webinar-pipelines-in-practice-3",
+      "newUrl": "https://www.acme-cloud.example/resources/webinars/webinar-pipelines-in-practice-3",
+      "matchType": "exact",
+      "confidence": 1,
+      "needsReview": false,
+      "oldTitle": "Webinar: Pipelines in Practice | Acme Cloud",
+      "newTitle": "Webinar: Pipelines in Practice | Acme Cloud",
+      "note": null
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/resources/case-studies/fintech-deploys-1",
+      "newUrl": "https://www.acme-cloud.example/customers/fintech-deploys-1",
+      "matchType": "slug",
+      "confidence": 0.8,
+      "needsReview": false,
+      "oldTitle": "Sample case study: a fintech team speeds up deploys (1) | Acme Cloud",
+      "newTitle": "Sample case study: a fintech team speeds up deploys (1) | Acme Cloud",
+      "note": null
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/resources/case-studies/healthcare-certificates-2",
+      "newUrl": "https://www.acme-cloud.example/customers/healthcare-certificates-2",
+      "matchType": "slug",
+      "confidence": 0.8,
+      "needsReview": false,
+      "oldTitle": "Sample case study: a healthcare team speeds up certificates (2) | Acme Cloud",
+      "newTitle": "Sample case study: a healthcare team speeds up certificates (2) | Acme Cloud",
+      "note": null
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/jobs",
+      "newUrl": "https://www.acme-cloud.example/careers",
+      "matchType": "slug",
+      "confidence": 0.8,
+      "needsReview": false,
+      "oldTitle": "Careers | Acme Cloud",
+      "newTitle": "Careers | Acme Cloud",
+      "note": "follows the existing redirect to https://old.acme-cloud.example/company/careers"
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/company/leadership",
+      "newUrl": "https://www.acme-cloud.example/about/leadership",
+      "matchType": "slug",
+      "confidence": 0.8,
+      "needsReview": false,
+      "oldTitle": "Leadership | Acme Cloud",
+      "newTitle": "Leadership | Acme Cloud",
+      "note": null
+    }
+  ],
+  "unmapped": [
+    {
+      "oldUrl": "https://old.acme-cloud.example/events",
+      "oldStatus": 301,
+      "oldTitle": null,
+      "reason": "no_match",
+      "suggestedFallback": null,
+      "fallbackFrom": null,
+      "note": "old URL: redirect loop"
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/campaign/spring",
+      "oldStatus": 301,
+      "oldTitle": null,
+      "reason": "no_match",
+      "suggestedFallback": null,
+      "fallbackFrom": null,
+      "note": "old URL: too many redirects"
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/Solutions/Retail",
+      "oldStatus": 404,
+      "oldTitle": null,
+      "reason": "no_match",
+      "suggestedFallback": "https://www.acme-cloud.example/industries",
+      "fallbackFrom": "/solutions",
+      "note": "old URL answered 404"
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/partners/directory",
+      "oldStatus": 500,
+      "oldTitle": null,
+      "reason": "no_match",
+      "suggestedFallback": null,
+      "fallbackFrom": null,
+      "note": "old URL answered 500"
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/resources/library",
+      "oldStatus": 200,
+      "oldTitle": "Resource library | Acme Cloud",
+      "reason": "no_match",
+      "suggestedFallback": "https://www.acme-cloud.example/resources",
+      "fallbackFrom": "/resources",
+      "note": null
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/status",
+      "oldStatus": 200,
+      "oldTitle": "System status | Acme Cloud",
+      "reason": "no_match",
+      "suggestedFallback": null,
+      "fallbackFrom": null,
+      "note": null
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/resources/roi-calculator",
+      "oldStatus": 200,
+      "oldTitle": "ROI calculator | Acme Cloud",
+      "reason": "no_match",
+      "suggestedFallback": "https://www.acme-cloud.example/resources",
+      "fallbackFrom": "/resources",
+      "note": null
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/community",
+      "oldStatus": 301,
+      "oldTitle": null,
+      "reason": "external_redirect",
+      "suggestedFallback": null,
+      "fallbackFrom": null,
+      "note": "already redirects to https://community.acme-cloud.example/"
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/legacy/download",
+      "oldStatus": 301,
+      "oldTitle": null,
+      "reason": "no_match",
+      "suggestedFallback": null,
+      "fallbackFrom": null,
+      "note": "old URL: invalid redirect"
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/thank-you",
+      "oldStatus": 200,
+      "oldTitle": "Thanks for signing up | Acme Cloud",
+      "reason": "no_match",
+      "suggestedFallback": null,
+      "fallbackFrom": null,
+      "note": null
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/landing/spring-promo",
+      "oldStatus": 200,
+      "oldTitle": "Spring promotion | Acme Cloud",
+      "reason": "no_match",
+      "suggestedFallback": null,
+      "fallbackFrom": null,
+      "note": null
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/internal/preview-pricing",
+      "oldStatus": null,
+      "oldTitle": null,
+      "reason": "no_match",
+      "suggestedFallback": null,
+      "fallbackFrom": null,
+      "note": "old URL: robots disallowed"
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/resources/acme-cloud-brochure.pdf",
+      "oldStatus": 200,
+      "oldTitle": null,
+      "reason": "no_match",
+      "suggestedFallback": "https://www.acme-cloud.example/resources",
+      "fallbackFrom": "/resources",
+      "note": null
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/products/edge-cache/faq",
+      "oldStatus": 200,
+      "oldTitle": "Edge Cache FAQ | Acme Cloud",
+      "reason": "no_match",
+      "suggestedFallback": "https://www.acme-cloud.example/platform/content-delivery",
+      "fallbackFrom": "/products/edge-cache",
+      "note": "rule /products/:product/:rest* gives /platform/edge-cache/faq, which is not on the new site"
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/products/legacy-gateway",
+      "oldStatus": 410,
+      "oldTitle": null,
+      "reason": "no_match",
+      "suggestedFallback": "https://www.acme-cloud.example/platform",
+      "fallbackFrom": "/products",
+      "note": "old URL answered 410; rule /products/:product/:rest* gives /platform/legacy-gateway, which is not on the new site"
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/products/edge-cache/overview",
+      "oldStatus": 200,
+      "oldTitle": "Edge Cache | Acme Cloud",
+      "reason": "no_match",
+      "suggestedFallback": "https://www.acme-cloud.example/platform/content-delivery",
+      "fallbackFrom": "/products/edge-cache",
+      "note": "rule /products/:product/:rest* gives /platform/edge-cache/overview, which is not on the new site"
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/blog/2019/01/faster-deploys-what-we-learned",
+      "oldStatus": 200,
+      "oldTitle": "Faster Deploys: What We Learned | Acme Cloud",
+      "reason": "ambiguous",
+      "suggestedFallback": "https://www.acme-cloud.example/resources/blog",
+      "fallbackFrom": "/blog",
+      "note": "rule /blog/:year/:month/:slug gives /resources/blog/faster-deploys-what-we-learned, which is not on the new site; title matches 8 new pages equally (0.86)"
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/blog/2019/08/simpler-deploys-what-we-learned",
+      "oldStatus": 200,
+      "oldTitle": "Simpler Deploys: What We Learned | Acme Cloud",
+      "reason": "ambiguous",
+      "suggestedFallback": "https://www.acme-cloud.example/resources/blog",
+      "fallbackFrom": "/blog",
+      "note": "rule /blog/:year/:month/:slug gives /resources/blog/simpler-deploys-what-we-learned, which is not on the new site; title matches 6 new pages equally (0.87)"
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/search?q=acme",
+      "oldStatus": null,
+      "oldTitle": null,
+      "reason": "no_match",
+      "suggestedFallback": null,
+      "fallbackFrom": null,
+      "note": "old URL: robots disallowed"
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/resources/acme-cloud-datasheet.pdf",
+      "oldStatus": 200,
+      "oldTitle": null,
+      "reason": "no_match",
+      "suggestedFallback": "https://www.acme-cloud.example/resources",
+      "fallbackFrom": "/resources",
+      "note": null
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/blog/page/2",
+      "oldStatus": 200,
+      "oldTitle": "Blog, page 2 | Acme Cloud",
+      "reason": "no_match",
+      "suggestedFallback": "https://www.acme-cloud.example/resources/blog",
+      "fallbackFrom": "/blog",
+      "note": null
+    },
+    {
+      "oldUrl": "https://old.acme-cloud.example/blog/page/3",
+      "oldStatus": 200,
+      "oldTitle": "Blog, page 3 | Acme Cloud",
+      "reason": "no_match",
+      "suggestedFallback": "https://www.acme-cloud.example/resources/blog",
+      "fallbackFrom": "/blog",
+      "note": null
+    }
+  ]
+}

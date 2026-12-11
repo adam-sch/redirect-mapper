@@ -4,9 +4,9 @@
 
 A command-line tool for the riskiest part of a site relaunch: listing every old URL, mapping each one to a new URL, exporting the redirects for your host, and checking that they work.
 
-**Status:** phase 1 of 5. `inventory` and `report` work today. `map`, `export` and `verify` are planned; see the [roadmap](#roadmap). The package is not published to npm yet.
+**Status:** phase 2 of 5. `inventory`, `map` and `report` work today. `export` and `verify` are planned; see the [roadmap](#roadmap). The package is not published to npm yet.
 
-Sample output, generated from the bundled fixture site: [inventory CSV](test/__snapshots__/inventory-old-small.csv), [inventory JSON](test/__snapshots__/inventory-old-small.json), [Markdown report](test/__snapshots__/report-old-small.md).
+Sample output, generated from the bundled fixture sites: [inventory CSV](test/__snapshots__/inventory-old-small.csv), [inventory JSON](test/__snapshots__/inventory-old-small.json), [inventory report](test/__snapshots__/report-old-small.md), [map CSV](test/__snapshots__/map-small.csv), [unmapped CSV](test/__snapshots__/unmapped-small.csv), [map JSON](test/__snapshots__/map-small.json), [mapping report](test/__snapshots__/report-map-small.md).
 
 ## Features
 
@@ -17,8 +17,9 @@ Sample output, generated from the bundled fixture site: [inventory CSV](test/__s
 - **Streams large sites.** CSV and JSON are written while URLs are fetched, and HTML and sitemaps are parsed as they arrive.
 - **Repeatable output.** Rows come out in input order whatever the concurrency, so two runs can be diffed ([ADR 1](docs/adr/0001-deterministic-output-order.md)).
 - **Configurable URL normalization.** Lowercase, trailing-slash policy, index files, percent-encoding, tracking parameters (drop list or allowlist), locale-prefix rewrites, protocol and host aliases. Property-based tests check that normalizing twice gives the same result as once.
+- **Maps old URLs to new ones.** Exact and normalized paths, path-segment rules, slugs and title similarity, in that order, each with a match type and a confidence score. Low-confidence rows are flagged for review, manual overrides win over everything, and unmapped URLs get a suggested fallback that is never the home page by default.
 - **Made for CI.** `--fail-on` turns findings such as 5xx responses or redirect loops into exit code 1.
-- **A Markdown report** of an inventory: redirect chains, temporary redirects, errors, noindex pages, canonical mismatches, sitemap problems, missing and duplicate titles, and URLs that collapse to one key.
+- **A Markdown report** of a mapping (counts by match type, rows to review, unmapped URLs) and of an inventory: redirect chains, temporary redirects, errors, noindex pages, canonical mismatches, sitemap problems, missing and duplicate titles, and URLs that collapse to one key.
 
 ## Quick start
 
@@ -36,9 +37,13 @@ Try it against the local fixture site, a fictional company called Acme Cloud wit
 
 ```sh
 pnpm fixtures --site old --port 4100 &
-node dist/cli.js inventory http://127.0.0.1:4100/sitemap.xml --crawl-depth 2 --delay 0
-node dist/cli.js report inventory.json --out report.md
-kill %1   # stop the fixture server
+pnpm fixtures --site new --port 4200 &
+node dist/cli.js inventory http://127.0.0.1:4100/sitemap.xml --crawl-depth 2 --delay 0 --json old.json --csv old.csv
+node dist/cli.js inventory http://127.0.0.1:4200/sitemap.xml --crawl-depth 2 --delay 0 --json new.json --csv new.csv
+node dist/cli.js --config examples/redirect-mapper.config.json map --old old.json --new new.json \
+  --overrides examples/acme-cloud-overrides.csv --csv map.csv --unmapped unmapped.csv --json map.json
+node dist/cli.js report old.json map.json --out report.md
+kill %1 %2   # stop the fixture servers
 ```
 
 `--delay 0` is only for local fixtures. Keep the default delay for real sites.
@@ -164,14 +169,15 @@ Rules in `map.rules` rewrite whole sections at once. `:name` matches one path se
 
 Rows keep the order of the old input, and the JSON has no timestamps, so the same inputs always give the same files.
 
-### `report <inventory.json>`
+### `report <files...>`
 
 ```sh
 redirect-mapper report inventory.json > report.md
-redirect-mapper report inventory.json --out report.md --limit 100 --fail-on chain
+redirect-mapper report map.json --out mapping.md
+redirect-mapper report old.json map.json --out report.md --limit 100 --fail-on chain
 ```
 
-Writes a Markdown summary of an inventory: counts by outcome, source and content type, redirect chains, temporary redirects, broken and external redirects, 4xx and 5xx responses, timeouts, noindex pages, canonicals that point elsewhere, URLs disallowed by robots.txt, sitemap problems, sitemap URLs that do not answer 200 directly, URLs missing from sitemaps, missing and duplicate titles, missing and repeated H1s, and URLs that collapse to the same normalized key. Tables show at most `--limit` rows (default 50). The report depends only on the inventory file, so it can be committed and diffed.
+Takes an inventory JSON, a map JSON, or one of each, and tells them apart by their contents. For a map it writes counts by match type and unmapped reason, the rows that need review, and every unmapped URL with its suggested fallback. For an inventory it writes counts by outcome, source and content type, redirect chains, temporary redirects, broken and external redirects, 4xx and 5xx responses, timeouts, noindex pages, canonicals that point elsewhere, URLs disallowed by robots.txt, sitemap problems, sitemap URLs that do not answer 200 directly, URLs missing from sitemaps, missing and duplicate titles, missing and repeated H1s, and URLs that collapse to the same normalized key. Tables show at most `--limit` rows (default 50). The report depends only on its input files, so it can be committed and diffed. `--fail-on` applies to the inventory; use `map --fail-on` for mappings.
 
 ### `config`
 
@@ -259,7 +265,11 @@ flowchart LR
   inspect --> ordered[Ordered writer]
   ordered --> csv[CSV stream]
   ordered --> json[JSON stream]
+  json --> mapper["map<br/>override, exact, normalized, rule, slug, title"]
+  newjson["Inventory of the new site"] --> mapper
+  mapper --> mapcsv["map.csv, unmapped.csv, map.json"]
   json --> report[report: Markdown]
+  mapcsv --> report
 ```
 
 | Directory             | Contents                                                           |
@@ -283,6 +293,7 @@ Key decisions:
 2. [One streaming parser for HTML and sitemaps](docs/adr/0002-one-streaming-parser.md)
 3. [How robots.txt failures are handled](docs/adr/0003-robots-txt-failures.md)
 4. [TypeScript 7 for builds, TypeScript 6 for linting](docs/adr/0004-typescript-7-and-6.md)
+5. [Match strategy order and confidence](docs/adr/0005-match-strategy-order.md)
 
 ## Dependencies
 
@@ -297,6 +308,8 @@ Runtime dependencies are kept to six. HTTP, gzip and streams come from Node itse
 | [robots-parser](https://www.npmjs.com/package/robots-parser) | robots.txt matching: wildcards, `$`, Allow/Disallow precedence, user-agent groups, `Crawl-delay` and `Sitemap` lines, with no dependencies (72 KB).                                                                                                                    |
 | [csv-parse](https://www.npmjs.com/package/csv-parse)         | Reads URL lists exported from analytics and crawling tools, which come with byte-order marks, quoted fields and varying columns (1.6 MB, several builds; no dependencies). Writing CSV takes a few lines in `src/output/csv.ts`, so there is no writer dependency.     |
 
+Title similarity (Sørensen–Dice over character bigrams) is about 30 lines in `src/map/similarity.ts`, so there is no string-similarity dependency.
+
 Development tools: TypeScript 7 for `tsc` and the TypeScript 6 API for typescript-eslint ([ADR 4](docs/adr/0004-typescript-7-and-6.md)), ESLint with typescript-eslint's strict type-checked rules, Prettier, Vitest (with Vite), fast-check for property-based tests, and `@types/node` 22 to match the oldest supported Node.js.
 
 ## Development
@@ -305,7 +318,7 @@ Development tools: TypeScript 7 for `tsc` and the TypeScript 6 API for typescrip
 pnpm install
 pnpm check        # typecheck, lint, format check, tests, build
 pnpm test:watch
-pnpm test:perf    # inventories 10,000 generated URLs
+pnpm test:perf    # inventories and maps 10,000 generated URLs
 pnpm fixtures --site old|new|large [--scale full|small] [--port 4100]
 pnpm schema       # regenerate config.schema.json after changing the config schema
 ```
@@ -314,19 +327,20 @@ Sources are TypeScript run directly by Node (type stripping) for scripts and fix
 
 ## Tests and CI
 
-The tests run against local fixture servers ([fixtures/acme-cloud](fixtures/acme-cloud/README.md)), never the internet. The old fixture site includes redirect chains, a loop, a 12-hop chain, case mismatches, pages missing from the sitemap, noindex pages (meta tag and header), flaky, rate-limited and slow pages, a redirect without a `Location`, robots.txt rules, and plain, gzipped, nested, cyclic and broken sitemaps. A new version of the site, with a different URL structure, is ready for the `map` phase.
+The tests run against local fixture servers ([fixtures/acme-cloud](fixtures/acme-cloud/README.md)), never the internet. The old fixture site includes redirect chains, a loop, a 12-hop chain, case mismatches, pages missing from the sitemap, noindex pages (meta tag and header), flaky, rate-limited and slow pages, a redirect without a `Location`, robots.txt rules, and plain, gzipped, nested, cyclic and broken sitemaps. A new version of the site has a different URL structure, and a catalog records every page's real new path, so mapping is scored against ground truth.
 
-- **Unit and integration tests** (Vitest, 166 tests): the HTTP client never exceeds its concurrency, spaces requests by the delay, sends the user agent and retries correctly; robots.txt handling follows RFC 9309; no disallowed URL is ever requested; every trap shows up with the right outcome; output order does not depend on concurrency.
-- **Snapshot tests** of the inventory CSV and JSON and the Markdown report, kept as reviewable files in [`test/__snapshots__`](test/__snapshots__).
+- **Unit and integration tests** (Vitest, 258 tests): the HTTP client never exceeds its concurrency, spaces requests by the delay, sends the user agent and retries correctly; robots.txt handling follows RFC 9309; no disallowed URL is ever requested; every trap shows up with the right outcome; output order does not depend on concurrency; each match strategy, rule, override and fallback behaves as documented.
+- **Ground-truth mapping test.** The small old fixture site (91 URLs) is inventoried and mapped to the new one (62 pages) with the example config and [three overrides](examples/acme-cloud-overrides.csv). The result: 69 mapped, 3 of them flagged for review, and 22 unmapped, 12 of those with a suggested fallback. Every mapping at or above the review threshold matches the catalog, and every old page that still exists on the new site is mapped.
+- **Snapshot tests** of the inventory, map and unmapped CSV and JSON and both Markdown reports, kept as reviewable files in [`test/__snapshots__`](test/__snapshots__).
 - **Property-based tests** (fast-check) for URL normalization: normalizing twice equals normalizing once, the output is already in WHATWG URL form, and each rule holds, across generated URLs and option sets. They found two real bugs during development (see the history of `src/url/path.ts`).
-- **Performance test** with 10,000 generated URLs. On a shared 2-CPU container, the inventory took 5.1 to 6.1 s over four runs with concurrency 16 and no delay, peaking at 128 to 145 MB of heap, and 10,000 `normalizeUrl` calls took 63 to 159 ms. The CI budgets are loose (90 s and 400 MB) so they only catch accidental quadratic behavior or buffering.
+- **Performance test** with 10,000 generated URLs. On a shared 2-CPU container, the inventory took 5.1 to 6.1 s over four runs with concurrency 16 and no delay, peaking at 128 to 145 MB of heap, and 10,000 `normalizeUrl` calls took 63 to 159 ms. The CI budgets are loose (90 s and 400 MB) so they only catch accidental quadratic behavior or buffering. Mapping 10,000 old URLs to 10,000 new pages, with a third each matched by rule, slug and title, took 0.4 s on a desktop machine over three runs; the budget is 60 s.
 
 GitHub Actions runs typecheck, lint and format check, then tests, build and a smoke test of the built CLI on Node 22, 24 and 26, and the performance test, on every pull request and on pushes to `main`.
 
 ## Roadmap
 
 - [x] [Phase 1](https://github.com/adam-sch/redirect-mapper/issues/1): `inventory` and `report`, fixture server, CI
-- [ ] [Phase 2](https://github.com/adam-sch/redirect-mapper/issues/2): `map`: exact, normalized, slug, path-rule and title matching, with confidence scores and manual overrides
+- [x] [Phase 2](https://github.com/adam-sch/redirect-mapper/issues/2): `map`: exact, normalized, slug, path-rule and title matching, with confidence scores and manual overrides
 - [ ] [Phase 3](https://github.com/adam-sch/redirect-mapper/issues/3): `export` for Next.js, Vercel, Netlify, Cloudflare, nginx, Apache and CSV, with host limits
 - [ ] [Phase 4](https://github.com/adam-sch/redirect-mapper/issues/4): `verify` against a live or preview site, and a GitHub Action
 - [ ] [Phase 5](https://github.com/adam-sch/redirect-mapper/issues/5): a full migration walkthrough and a release

@@ -5,6 +5,7 @@ import {
   comparableText,
   detectTitleSuffix,
   diceSimilarity,
+  indexTokens,
   stripTitleSuffix,
 } from '../../src/map/similarity.ts';
 import { mapOptions, newPage, oldPage, paths } from './helpers.ts';
@@ -38,6 +39,19 @@ describe('stripTitleSuffix', () => {
 describe('comparableText', () => {
   it('folds case, accents and punctuation', () => {
     expect(comparableText('Café: Launch Notes (2022)!')).toBe('cafe launch notes 2022');
+  });
+});
+
+describe('indexTokens', () => {
+  it('keeps words of three letters or more and every number', () => {
+    expect(indexTokens('safer deploys in practice part 2 v2 2')).toEqual([
+      'safer',
+      'deploys',
+      'practice',
+      'part',
+      '2',
+      'v2',
+    ]);
   });
 });
 
@@ -133,6 +147,18 @@ describe('mapPages by title', () => {
       mapOptions(),
     );
     expect(result.mappings).toEqual([]);
+  });
+
+  it('finds a title whose only distinctive word is a number', () => {
+    const newPages = Array.from({ length: 1200 }, (_, i) =>
+      newPage(`/posts/${String(i)}`, { title: `Safer Deploys in Practice, part ${String(i)}` }),
+    );
+    const result = mapPages(
+      [oldPage('/blog/safer', { title: 'Safer Deploys in Practice, part 7' })],
+      newPages,
+      mapOptions(),
+    );
+    expect(paths(result.mappings)[0]?.newUrl).toBe('/posts/7');
   });
 
   it('runs after every path-based strategy', () => {

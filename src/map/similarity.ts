@@ -43,9 +43,9 @@ export function comparableText(value: string): string {
     .trim();
 }
 
-/** Words of comparable text long enough to index. */
+/** Words of comparable text worth indexing: three letters or more, or any number. */
 export function indexTokens(text: string): string[] {
-  return [...new Set(text.split(' ').filter((word) => word.length >= 3))];
+  return [...new Set(text.split(' ').filter((word) => word.length >= 3 || /\d/.test(word)))];
 }
 
 function bigrams(text: string): Map<string, number> {

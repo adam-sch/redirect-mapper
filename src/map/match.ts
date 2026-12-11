@@ -257,11 +257,13 @@ class TitleIndex {
 
   best(texts: readonly string[], minSimilarity: number): TitleResult | null {
     if (texts.length === 0) return null;
-    const postings = [...new Set(texts.flatMap(indexTokens))]
+    const all = [...new Set(texts.flatMap(indexTokens))]
       .map((token) => this.#postings.get(token) ?? [])
-      .filter((posting) => posting.length > 0 && posting.length <= MAX_POSTINGS)
-      .sort((a, b) => a.length - b.length)
-      .slice(0, CANDIDATE_TOKENS);
+      .filter((posting) => posting.length > 0)
+      .sort((a, b) => a.length - b.length);
+    // Common words are skipped, unless a title has nothing rarer to go on.
+    const rare = all.filter((posting) => posting.length <= MAX_POSTINGS);
+    const postings = (rare.length > 0 ? rare : all.slice(0, 1)).slice(0, CANDIDATE_TOKENS);
     const candidates = new Set(postings.flat());
 
     const scored: { target: Target; score: number }[] = [];
@@ -338,9 +340,13 @@ function joinNotes(...notes: (string | null)[]): string | null {
   return present.length === 0 ? null : present.join('; ');
 }
 
+/** What went wrong with the old URL itself, if anything. */
 function oldStatusNote(page: Page): string | null {
   if (page.status !== null && page.status >= 400) {
     return `old URL answered ${String(page.status)}`;
+  }
+  if (page.outcome !== null && page.outcome !== 'ok' && page.outcome !== 'redirect_external') {
+    return `old URL: ${page.outcome.replaceAll('_', ' ')}`;
   }
   return null;
 }
@@ -516,7 +522,7 @@ export function mapPages(
         page,
         keys,
         reason: result.reason,
-        note: joinNotes(result.note, viaRedirect),
+        note: joinNotes(oldStatusNote(page), result.note, viaRedirect),
       });
       continue;
     }
