@@ -1,0 +1,337 @@
+import { normalizeUrl, urlIdentity } from '../url/normalize.ts';
+import type { NormalizeOptions } from '../url/normalize.ts';
+import { pathSegments } from '../url/path.ts';
+import { isTargetCandidate, subjectUrl } from './pages.ts';
+import type { Page } from './pages.ts';
+import { CONFIDENCE, MATCH_TYPES, UNMAPPED_REASONS } from './record.ts';
+import type { MatchType, Mapping, Unmapped, UnmappedReason } from './record.ts';
+import { foldSlug, isDistinctiveSlug } from './text.ts';
+
+export interface MapOptions {
+  readonly normalize: NormalizeOptions;
+  /** Mappings below this confidence are flagged for review. */
+  readonly reviewThreshold: number;
+  /** Suggest the new home page when no parent section maps. */
+  readonly fallbackToHome: boolean;
+}
+
+export interface MapSummary {
+  readonly oldUrls: number;
+  readonly newPages: number;
+  readonly mapped: number;
+  readonly needsReview: number;
+  readonly unmapped: number;
+  readonly withFallback: number;
+  readonly byMatchType: Readonly<Record<MatchType, number>>;
+  readonly byReason: Readonly<Record<UnmappedReason, number>>;
+}
+
+export interface MapResult {
+  readonly mappings: readonly Mapping[];
+  readonly unmapped: readonly Unmapped[];
+  readonly summary: MapSummary;
+}
+
+/** The keys one URL is compared by. */
+interface UrlKeys {
+  /** Path and query after RFC 3986 equivalences only. */
+  readonly identity: string;
+  /** Path and query after the `normalize` rules. */
+  readonly normalized: string;
+  /** Non-empty segments of the normalized path. */
+  readonly segments: readonly string[];
+  /** Folded last segment, or null when it is not distinctive enough to match on. */
+  readonly slug: string | null;
+}
+
+interface Target {
+  readonly page: Page;
+  readonly keys: UrlKeys;
+}
+
+/**
+ * Keys for a URL. The origin is left out on purpose: the new site is usually
+ * crawled on a preview host, and a migration may change hosts.
+ */
+function urlKeys(url: string, normalize: NormalizeOptions): UrlKeys | null {
+  try {
+    const identity = new URL(urlIdentity(url));
+    const normalized = new URL(normalizeUrl(url, normalize));
+    const segments = pathSegments(normalized.pathname).filter((segment) => segment !== '');
+    const last = segments.at(-1);
+    const slug = last === undefined ? null : foldSlug(last);
+    return {
+      identity: `${identity.pathname}${identity.search}`,
+      normalized: `${normalized.pathname}${normalized.search}`,
+      segments,
+      slug: slug !== null && isDistinctiveSlug(slug) ? slug : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function addFirst<K, V>(map: Map<K, V>, key: K, value: V): void {
+  if (!map.has(key)) map.set(key, value);
+}
+
+class TargetIndex {
+  readonly byIdentity = new Map<string, Target>();
+  readonly byNormalized = new Map<string, Target>();
+  /** Targets by folded slug, one per normalized key. */
+  readonly bySlug = new Map<string, Target[]>();
+  /** Targets by normalized path without the query, for fallbacks. */
+  readonly byPath = new Map<string, Target>();
+  readonly size: number;
+
+  constructor(pages: readonly Page[], normalize: NormalizeOptions) {
+    let size = 0;
+    for (const page of pages) {
+      if (!isTargetCandidate(page)) continue;
+      const keys = urlKeys(page.url, normalize);
+      if (keys === null) continue;
+      const target = { page, keys };
+      size++;
+      addFirst(this.byIdentity, keys.identity, target);
+      addFirst(this.byPath, keys.segments.join('/'), target);
+      if (this.byNormalized.has(keys.normalized)) continue;
+      this.byNormalized.set(keys.normalized, target);
+      if (keys.slug !== null) {
+        const list = this.bySlug.get(keys.slug);
+        if (list) list.push(target);
+        else this.bySlug.set(keys.slug, [target]);
+      }
+    }
+    this.size = size;
+  }
+}
+
+interface Match {
+  readonly target: Target;
+  readonly matchType: MatchType;
+  readonly confidence: number;
+  readonly note?: string;
+}
+
+interface Miss {
+  readonly reason: UnmappedReason;
+  readonly note: string | null;
+}
+
+function findMatch(keys: UrlKeys, index: TargetIndex): Match | Miss {
+  const exact = index.byIdentity.get(keys.identity);
+  if (exact) return { target: exact, matchType: 'exact', confidence: CONFIDENCE.exact };
+
+  const normalized = index.byNormalized.get(keys.normalized);
+  if (normalized) {
+    return { target: normalized, matchType: 'normalized', confidence: CONFIDENCE.normalized };
+  }
+
+  if (keys.slug !== null) {
+    const candidates = index.bySlug.get(keys.slug) ?? [];
+    const [only] = candidates;
+    if (candidates.length === 1 && only) {
+      return { target: only, matchType: 'slug', confidence: CONFIDENCE.slug };
+    }
+    if (candidates.length > 1) {
+      const best = closestBySegments(keys, candidates);
+      if (best) {
+        return {
+          target: best,
+          matchType: 'slug',
+          confidence: CONFIDENCE.slugTieBreak,
+          note: `slug "${keys.slug}" matches ${String(candidates.length)} new pages; chose the one closest in path`,
+        };
+      }
+      return {
+        reason: 'ambiguous',
+        note: `slug "${keys.slug}" matches ${String(candidates.length)} new pages`,
+      };
+    }
+  }
+  return { reason: 'no_match', note: null };
+}
+
+function parentSlugs(keys: UrlKeys): Set<string> {
+  return new Set(keys.segments.slice(0, -1).map(foldSlug));
+}
+
+/**
+ * Chooses between new pages that share a slug: the one whose parent segments
+ * share the most with the old URL's, then the one closest in depth. Returns
+ * null when no candidate shares a parent segment or two stay tied.
+ */
+function closestBySegments(keys: UrlKeys, candidates: readonly Target[]): Target | null {
+  const parents = parentSlugs(keys);
+  const scored = candidates
+    .map((target) => {
+      let shared = 0;
+      for (const segment of parentSlugs(target.keys)) if (parents.has(segment)) shared++;
+      return {
+        target,
+        shared,
+        depth: Math.abs(target.keys.segments.length - keys.segments.length),
+      };
+    })
+    .sort((a, b) => b.shared - a.shared || a.depth - b.depth);
+  const [first, second] = scored;
+  if (!first || first.shared === 0) return null;
+  if (second?.shared === first.shared && second.depth === first.depth) return null;
+  return first.target;
+}
+
+function isMatch(result: Match | Miss): result is Match {
+  return 'target' in result;
+}
+
+function joinNotes(...notes: (string | null)[]): string | null {
+  const present = notes.filter((note): note is string => note !== null);
+  return present.length === 0 ? null : present.join('; ');
+}
+
+function oldStatusNote(page: Page): string | null {
+  if (page.status !== null && page.status >= 400) {
+    return `old URL answered ${String(page.status)}`;
+  }
+  return null;
+}
+
+interface Pending {
+  readonly page: Page;
+  readonly keys: UrlKeys | null;
+  readonly reason: UnmappedReason;
+  readonly note: string | null;
+}
+
+/**
+ * Maps every old URL to a new one. Strategies run in order of certainty and
+ * the first that finds exactly one new page wins. Old URLs that already
+ * redirect inside the site are matched by the page they land on. Rows keep
+ * the order of the old input.
+ */
+export function mapPages(
+  oldPages: readonly Page[],
+  newPages: readonly Page[],
+  options: MapOptions,
+): MapResult {
+  const index = new TargetIndex(newPages, options.normalize);
+  const mappings: Mapping[] = [];
+  const pending: Pending[] = [];
+  /** New URL for each mapped old path, for fallbacks. */
+  const mappedPaths = new Map<string, string>();
+
+  for (const page of oldPages) {
+    if (page.outcome === 'redirect_external') {
+      pending.push({
+        page,
+        keys: urlKeys(page.url, options.normalize),
+        reason: 'external_redirect',
+        note: page.finalUrl === null ? null : `already redirects to ${page.finalUrl}`,
+      });
+      continue;
+    }
+
+    const subject = subjectUrl(page);
+    const keys = urlKeys(subject, options.normalize);
+    const viaRedirect = subject === page.url ? null : `follows the existing redirect to ${subject}`;
+    const result: Match | Miss = keys
+      ? findMatch(keys, index)
+      : { reason: 'no_match', note: 'not a valid URL' };
+
+    if (!isMatch(result)) {
+      pending.push({
+        page,
+        keys,
+        reason: result.reason,
+        note: joinNotes(result.note, viaRedirect),
+      });
+      continue;
+    }
+    const confidence = Math.round(result.confidence * 100) / 100;
+    mappings.push({
+      oldUrl: page.url,
+      newUrl: result.target.page.url,
+      matchType: result.matchType,
+      confidence,
+      needsReview: confidence < options.reviewThreshold,
+      oldTitle: page.title,
+      newTitle: result.target.page.title,
+      note: joinNotes(result.note ?? null, viaRedirect, oldStatusNote(page)),
+    });
+    if (keys) addFirst(mappedPaths, keys.segments.join('/'), result.target.page.url);
+  }
+
+  const home = index.byPath.get('');
+  const unmapped = pending.map((row): Unmapped => {
+    const fallback = findFallback(row.keys, mappedPaths, index);
+    const homeFallback =
+      fallback === null && options.fallbackToHome && home
+        ? { url: home.page.url, from: '/' }
+        : null;
+    const chosen = fallback ?? homeFallback;
+    return {
+      oldUrl: row.page.url,
+      oldStatus: row.page.status,
+      oldTitle: row.page.title,
+      reason: row.reason,
+      suggestedFallback: chosen?.url ?? null,
+      fallbackFrom: chosen?.from ?? null,
+      note: row.note,
+    };
+  });
+
+  return {
+    mappings,
+    unmapped,
+    summary: summarize(oldPages.length, index.size, mappings, unmapped),
+  };
+}
+
+/**
+ * The nearest parent section with a home on the new site: first a parent
+ * path that was mapped, then a parent path that exists on the new site as is.
+ * The root is never used here.
+ */
+function findFallback(
+  keys: UrlKeys | null,
+  mappedPaths: ReadonlyMap<string, string>,
+  index: TargetIndex,
+): { url: string; from: string } | null {
+  if (keys === null) return null;
+  for (let length = keys.segments.length - 1; length >= 1; length--) {
+    const parent = keys.segments.slice(0, length).join('/');
+    const mapped = mappedPaths.get(parent);
+    if (mapped !== undefined) return { url: mapped, from: `/${parent}` };
+    const existing = index.byPath.get(parent);
+    if (existing) return { url: existing.page.url, from: `/${parent}` };
+  }
+  return null;
+}
+
+function summarize(
+  oldUrls: number,
+  newPages: number,
+  mappings: readonly Mapping[],
+  unmapped: readonly Unmapped[],
+): MapSummary {
+  const byMatchType = Object.fromEntries(MATCH_TYPES.map((type) => [type, 0])) as Record<
+    MatchType,
+    number
+  >;
+  for (const mapping of mappings) byMatchType[mapping.matchType]++;
+  const byReason = Object.fromEntries(UNMAPPED_REASONS.map((reason) => [reason, 0])) as Record<
+    UnmappedReason,
+    number
+  >;
+  for (const row of unmapped) byReason[row.reason]++;
+  return {
+    oldUrls,
+    newPages,
+    mapped: mappings.length,
+    needsReview: mappings.filter((mapping) => mapping.needsReview).length,
+    unmapped: unmapped.length,
+    withFallback: unmapped.filter((row) => row.suggestedFallback !== null).length,
+    byMatchType,
+    byReason,
+  };
+}

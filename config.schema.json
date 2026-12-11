@@ -267,6 +267,26 @@
       },
       "additionalProperties": false,
       "description": "Rules for turning URLs into comparison keys. The original URL is always kept too."
+    },
+    "map": {
+      "default": {},
+      "type": "object",
+      "properties": {
+        "reviewThreshold": {
+          "default": 0.8,
+          "description": "Mappings with a confidence below this are flagged for a person to review.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "fallbackToHome": {
+          "default": false,
+          "description": "Suggest the home page as a fallback when no parent section maps. Off by default: a redirect to the home page usually reads as a soft 404.",
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "description": "Settings for the map command."
     }
   },
   "additionalProperties": false,
