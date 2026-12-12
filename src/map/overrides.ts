@@ -32,7 +32,13 @@ function isUrlOrPath(value: string): boolean {
  */
 export async function loadOverrides(file: string, cwd: string): Promise<Override[]> {
   const parser = createReadStream(path.resolve(cwd, file)).pipe(
-    parse({ bom: true, relax_column_count: true, skip_empty_lines: true, info: true }),
+    parse({
+      bom: true,
+      record_delimiter: ['\r\n', '\n'],
+      relax_column_count: true,
+      skip_empty_lines: true,
+      info: true,
+    }),
   );
   const overrides: Override[] = [];
   const problems: string[] = [];
