@@ -233,7 +233,7 @@ jobs:
             x-vercel-protection-bypass: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
 ```
 
-Copy the protection bypass secret from the Vercel project settings into a repository secret. Inputs: `redirects` and `base-url` (required), `origin`, `fail-on` (`error` or `warning`), `headers` (one per line), `args` (more `verify` options, such as `--include-review --probe-query`) and `node-version` (default 24). Outputs: `errors`, `warnings`, and the paths of the `csv` and `json` files. The action builds the tool from its own checkout, since the package is not on npm yet. CI runs the action against the fixture site on every pull request, once with every redirect installed and once with one missing.
+Copy the protection bypass secret from the Vercel project settings into a repository secret. Inputs: `redirects` and `base-url` (required), `origin`, `fail-on` (`error` or `warning`), `headers` (one per line), `args` (more `verify` options, such as `--include-review --probe-query`) and `node-version` (default 24). Outputs: `errors`, `warnings`, and the paths of the `csv` and `json` files, named after the step so the action can run more than once in a job. The action builds the tool from its own checkout, since the package is not on npm yet. CI runs the action against the fixture site on every pull request, once with every redirect installed and once with one missing.
 
 ### `report <files...>`
 

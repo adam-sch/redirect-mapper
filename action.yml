@@ -74,8 +74,8 @@ runs:
         HEADERS: ${{ inputs.headers }}
         ARGS: ${{ inputs.args }}
       run: |
-        csv="$RUNNER_TEMP/redirect-verify.csv"
-        json="$RUNNER_TEMP/redirect-verify.json"
+        csv="$RUNNER_TEMP/redirect-verify-$GITHUB_ACTION.csv"
+        json="$RUNNER_TEMP/redirect-verify-$GITHUB_ACTION.json"
         options=(--redirects "$REDIRECTS" --base "$BASE_URL" --fail-on "$FAIL_ON" --csv "$csv" --json "$json")
         if [ -n "$ORIGIN" ]; then options+=(--origin "$ORIGIN"); fi
         while IFS= read -r header; do
