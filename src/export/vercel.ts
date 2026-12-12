@@ -1,6 +1,8 @@
 import { csvRow } from '../output/csv.ts';
 import type { ExportFormat } from './formats.ts';
 import type { Redirect } from './redirects.ts';
+import { count, pathOf, splitQuery, withoutSlash } from './shared.ts';
+import type { Plan } from './shared.ts';
 
 /**
  * Next.js `redirects()` and the `redirects` array of vercel.json share one
@@ -23,12 +25,6 @@ interface Route {
   readonly has?: readonly HasQuery[];
 }
 
-interface Plan<T> {
-  readonly entries: readonly T[];
-  readonly warnings: readonly string[];
-  readonly notes: readonly string[];
-}
-
 /** Characters with a meaning in path-to-regexp sources. */
 const PATTERN_CHARS = /[\\(){}:*+?]/g;
 const REGEX_CHARS = /[\\^$.*+?()[\]{}|/]/g;
@@ -45,25 +41,6 @@ export const VERCEL_BULK_INCLUDED = 1000;
 export const VERCEL_BULK_LIMIT = 1_000_000;
 /** Longest bulk redirect `source` or `destination`. */
 export const VERCEL_BULK_VALUE_LIMIT = 2048;
-
-function splitQuery(from: string): { path: string; query: string } {
-  const index = from.indexOf('?');
-  return index === -1
-    ? { path: from, query: '' }
-    : { path: from.slice(0, index), query: from.slice(index + 1) };
-}
-
-function pathOf(target: string): string {
-  return target.startsWith('/') ? splitQuery(target).path : new URL(target).pathname;
-}
-
-function count(value: number, word: string): string {
-  return `${value.toLocaleString('en-US')} ${word}${value === 1 ? '' : 's'}`;
-}
-
-function withoutSlash(path: string): string {
-  return path.length > 1 && path.endsWith('/') ? path.slice(0, -1) : path;
-}
 
 function statusFields(status: Redirect['status']): Pick<Route, 'permanent' | 'statusCode'> {
   if (status === 308) return { permanent: true };
