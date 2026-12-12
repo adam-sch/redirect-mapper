@@ -1,14 +1,14 @@
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { InvalidArgumentError, Option } from 'commander';
+import { Option } from 'commander';
 import type { Command } from 'commander';
 import { ExitCode } from '../errors.ts';
 import { FORMATS, findFormat } from '../export/formats.ts';
 import { loadExportRows } from '../export/load.ts';
-import { REDIRECT_STATUSES, buildRedirects } from '../export/redirects.ts';
+import { buildRedirects } from '../export/redirects.ts';
 import type { RedirectStatus } from '../export/redirects.ts';
 import type { Io } from '../io.ts';
-import { createContext } from './options.ts';
+import { createContext, parseOrigin, parseStatus } from './options.ts';
 import type { GlobalOptions } from './options.ts';
 
 interface ExportCommandOptions extends GlobalOptions {
@@ -18,26 +18,6 @@ interface ExportCommandOptions extends GlobalOptions {
   readonly includeReview?: boolean;
   readonly origin?: string;
   readonly failOnWarning?: boolean;
-}
-
-function parseStatus(value: string): RedirectStatus {
-  const status = REDIRECT_STATUSES.find((candidate) => String(candidate) === value.trim());
-  if (status === undefined) {
-    throw new InvalidArgumentError(`Use one of: ${REDIRECT_STATUSES.join(', ')}.`);
-  }
-  return status;
-}
-
-function parseOrigin(value: string): string {
-  try {
-    const url = new URL(value);
-    if ((url.protocol === 'http:' || url.protocol === 'https:') && url.pathname === '/') {
-      return url.origin;
-    }
-  } catch {
-    // Fall through.
-  }
-  throw new InvalidArgumentError('Expected an origin such as https://www.example.com.');
 }
 
 function plural(count: number, word: string): string {

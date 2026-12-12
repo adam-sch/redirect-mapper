@@ -7,6 +7,7 @@ pnpm fixtures --site old --port 4100     # the site before the relaunch (~1,200 
 pnpm fixtures --site new --port 4200     # the relaunched site
 pnpm fixtures --site large --count 10000 # generated pages for performance tests
 pnpm fixtures --site old --scale small   # ~90 URLs, every trap included
+pnpm fixtures --site new --redirects redirects.csv  # with an `export --format csv` file installed
 ```
 
 Then, for example:
@@ -72,3 +73,5 @@ Sitemap traps: `/sitemap.xml` is an index that points to plain, gzipped (`.xml.g
 ## Server options
 
 `startFixtureServer()` in `server.ts` also accepts `robots: 'missing' | 'unreachable' | 'disallow-all' | 'redirect-loop'` and `crawlDelay` to test robots.txt handling, and records every request (`requests`) and the highest number of requests in flight (`maxInFlight()`), so tests can check that the CLI stays polite.
+
+`redirects` installs redirects in front of the site's own routes, as a host serves an export: a map of path (or path and query) to status and `Location`. The request's query is passed on unless the `Location` has its own. `loadRedirectRules()` in `redirects.ts` reads them from the CSV that `export --format csv` writes, which is what `--redirects` does. The `verify` tests use this to install redirects that are right and wrong on purpose.

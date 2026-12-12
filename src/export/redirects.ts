@@ -39,6 +39,8 @@ export interface BuildResult {
   readonly redirects: readonly Redirect[];
   /** Rows whose old and new path are the same, so no redirect is needed. */
   readonly unchanged: number;
+  /** Those old paths, once each, in input order. */
+  readonly unchangedPaths: readonly string[];
   /** Rows left out because they need review. */
   readonly skippedForReview: number;
   /** Rows whose old path already appeared; the first one wins. */
@@ -93,6 +95,7 @@ export function buildRedirects(rows: readonly ExportRow[], options: BuildOptions
   const targetOrigin = options.origin ?? newOrigin;
 
   let unchanged = 0;
+  const unchangedPaths = new Set<string>();
   let skippedForReview = 0;
   let duplicates = 0;
   const conflicts: Conflict[] = [];
@@ -112,6 +115,7 @@ export function buildRedirects(rows: readonly ExportRow[], options: BuildOptions
 
     if (toPath === from) {
       unchanged++;
+      unchangedPaths.add(from);
       continue;
     }
     const existing = drafts.get(from);
@@ -159,6 +163,7 @@ export function buildRedirects(rows: readonly ExportRow[], options: BuildOptions
   return {
     redirects,
     unchanged,
+    unchangedPaths: [...unchangedPaths],
     skippedForReview,
     duplicates,
     conflicts,

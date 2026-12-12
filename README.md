@@ -4,7 +4,7 @@
 
 A command-line tool for the riskiest part of a site relaunch: listing every old URL, mapping each one to a new URL, exporting the redirects for your host, and checking that they work.
 
-**Status:** phase 3 of 5. `inventory`, `map`, `report` and `export` work today. `verify` is planned; see the [roadmap](#roadmap). The package is not published to npm yet.
+**Status:** phase 4 of 5. `inventory`, `map`, `export`, `verify` and `report` work today, and a GitHub Action runs `verify` on pull requests; see the [roadmap](#roadmap). The package is not published to npm yet.
 
 Sample output, generated from the bundled fixture sites: [inventory CSV](test/__snapshots__/inventory-old-small.csv), [inventory JSON](test/__snapshots__/inventory-old-small.json), [inventory report](test/__snapshots__/report-old-small.md), [map CSV](test/__snapshots__/map-small.csv), [unmapped CSV](test/__snapshots__/unmapped-small.csv), [map JSON](test/__snapshots__/map-small.json), [mapping report](test/__snapshots__/report-map-small.md).
 
@@ -19,6 +19,7 @@ Sample output, generated from the bundled fixture sites: [inventory CSV](test/__
 - **Configurable URL normalization.** Lowercase, trailing-slash policy, index files, percent-encoding, tracking parameters (drop list or allowlist), locale-prefix rewrites, protocol and host aliases. Property-based tests check that normalizing twice gives the same result as once.
 - **Maps old URLs to new ones.** Exact and normalized paths, path-segment rules, slugs and title similarity, in that order, each with a match type and a confidence score. Low-confidence rows are flagged for review, manual overrides win over everything, and unmapped URLs get a suggested fallback that is never the home page by default.
 - **Exports redirects for your host.** Next.js, `vercel.json` and Vercel bulk redirects, Netlify, Cloudflare bulk redirects, nginx, Apache and CSV. Chains are flattened, loops dropped, and each host's matching rules and documented limits are checked, so nothing is written that the host would match differently.
+- **Checks the redirects on the real site.** `verify` requests every old URL on a live or preview deployment and reports chains, loops, 4xx and 5xx targets, temporary redirects, wrong hosts or protocols, trailing-slash and case differences, dropped query strings and redirects to the home page.
 - **Made for CI.** `--fail-on` turns findings such as 5xx responses or redirect loops into exit code 1.
 - **A Markdown report** of a mapping (counts by match type, rows to review, unmapped URLs) and of an inventory: redirect chains, temporary redirects, errors, noindex pages, canonical mismatches, sitemap problems, missing and duplicate titles, and URLs that collapse to one key.
 
@@ -37,15 +38,20 @@ node dist/cli.js --help
 Try it against the local fixture site, a fictional company called Acme Cloud with about 1,200 URLs and deliberate problems ([fixtures/acme-cloud](fixtures/acme-cloud/README.md)):
 
 ```sh
-pnpm fixtures --site old --port 4100 &
-pnpm fixtures --site new --port 4200 &
+node fixtures/acme-cloud/serve.ts --site old --port 4100 &
+node fixtures/acme-cloud/serve.ts --site new --port 4200 &
 node dist/cli.js inventory http://127.0.0.1:4100/sitemap.xml --crawl-depth 2 --delay 0 --json old.json --csv old.csv
 node dist/cli.js inventory http://127.0.0.1:4200/sitemap.xml --crawl-depth 2 --delay 0 --json new.json --csv new.csv
 node dist/cli.js --config examples/redirect-mapper.config.json map --old old.json --new new.json \
   --overrides examples/acme-cloud-overrides.csv --csv map.csv --unmapped unmapped.csv --json map.json
 node dist/cli.js report old.json map.json --out report.md
 node dist/cli.js export map.json --format nginx --origin https://www.acme-cloud.example --out redirects.conf
-kill %1 %2   # stop the fixture servers
+node dist/cli.js export map.json --format csv --out redirects.csv
+# serve the new site again with the redirects installed, as a host would
+node fixtures/acme-cloud/serve.ts --site new --port 4300 --redirects redirects.csv &
+node dist/cli.js verify --redirects map.json --base http://127.0.0.1:4300 --delay 0 --json verify.json
+node dist/cli.js report verify.json --out verify.md
+kill %1 %2 %3   # stop the fixture servers
 ```
 
 `--delay 0` is only for local fixtures. Keep the default delay for real sites.
@@ -171,15 +177,74 @@ Rules in `map.rules` rewrite whole sections at once. `:name` matches one path se
 
 Rows keep the order of the old input, and the JSON has no timestamps, so the same inputs always give the same files.
 
+### `verify --redirects <file> --base <url>`
+
+```sh
+redirect-mapper verify --redirects map.json --base https://preview.example.com
+redirect-mapper verify -r redirects.csv -b https://staging.example.com --csv verify.csv --json verify.json
+redirect-mapper verify -r map.json -b "$PREVIEW_URL" --origin https://www.example.com \
+  -H "x-vercel-protection-bypass: $BYPASS_SECRET" --fail-on warning
+```
+
+Requests every old URL on the site at `--base`, follows its redirects hop by hop, and checks where it ends up. The file is a mapping (the JSON from `map --json`, or a map CSV) or the CSV from `export --format csv`. A mapping also lists URLs whose path did not change; those should answer 2xx without redirecting. Mappings that need review are left out unless `--include-review` is given, as in `export`.
+
+Redirects are followed only on `--base`. When the new site redirects to its production domain, pass it as `--origin`, so a redirect there counts as on the site. `-H` adds request headers, such as a token that lets the check through a preview deployment's protection. `--probe-query` adds `?redirect_mapper_probe=1` to URLs without a query, to check that the host passes query strings on. Requests use the same concurrency, delay, timeout and retry settings as `inventory`.
+
+| Finding              | Severity | Meaning                                                                                     |
+| -------------------- | -------- | ------------------------------------------------------------------------------------------- |
+| `no_redirect`        | error    | The old URL answered without redirecting                                                    |
+| `wrong_target`       | error    | It ended on another page than the mapping says                                              |
+| `homepage`           | error    | It ended on the home page instead of the mapped page, a common sign of a catch-all redirect |
+| `target_error`       | error    | The last response was 4xx or 5xx                                                            |
+| `temporary`          | error    | The first hop was 302, 303 or 307 where 301 or 308 was expected                             |
+| `loop`               | error    | The redirects came back to a URL already visited                                            |
+| `too_many_redirects` | error    | More hops than `http.maxRedirects` (default 10)                                             |
+| `invalid_redirect`   | error    | A redirect without a valid `Location`                                                       |
+| `host_mismatch`      | error    | It left for another host, or another port                                                   |
+| `protocol_mismatch`  | error    | It moved to the same host on another protocol, such as `https` to `http`                    |
+| `request_failed`     | error    | No response after all retries                                                               |
+| `chain`              | warning  | It took more than one hop                                                                   |
+| `trailing_slash`     | warning  | It ended on the mapped page with or without a trailing slash                                |
+| `case`               | warning  | It ended on the mapped page in different case                                               |
+| `query_dropped`      | warning  | A query parameter of the request was not passed on                                          |
+| `home_target`        | warning  | The mapping itself points at the home page                                                  |
+
+`--csv` writes one row per URL (`source`, `expect`, `expected`, `result`, `findings`, `expected_status`, `first_status`, `hops`, `final_url`, `final_status`, `note`), and `--json` writes the same results with a summary; `report verify.json` turns that into Markdown. The command exits with `1` when there are errors, or warnings too with `--fail-on warning`, and with `3` when no URL could be reached at all.
+
+### GitHub Action
+
+`action.yml` runs `verify` in a workflow, writes the Markdown report to the job summary, and fails the step when redirects are broken. For a Vercel preview, run it when a deployment succeeds:
+
+```yaml
+on: deployment_status
+
+jobs:
+  redirects:
+    if: github.event.deployment_status.state == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: adam-sch/redirect-mapper@main
+        with:
+          redirects: migration/map.json
+          base-url: ${{ github.event.deployment_status.target_url }}
+          origin: https://www.acme-cloud.example
+          headers: |
+            x-vercel-protection-bypass: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+```
+
+Copy the protection bypass secret from the Vercel project settings into a repository secret. Inputs: `redirects` and `base-url` (required), `origin`, `fail-on` (`error` or `warning`), `headers` (one per line), `args` (more `verify` options, such as `--include-review --probe-query`) and `node-version` (default 24). Outputs: `errors`, `warnings`, and the paths of the `csv` and `json` files, named after the step so the action can run more than once in a job. The action builds the tool from its own checkout, since the package is not on npm yet. CI runs the action against the fixture site on every pull request, once with every redirect installed and once with one missing.
+
 ### `report <files...>`
 
 ```sh
 redirect-mapper report inventory.json > report.md
 redirect-mapper report map.json --out mapping.md
+redirect-mapper report verify.json >> "$GITHUB_STEP_SUMMARY"
 redirect-mapper report old.json map.json --out report.md --limit 100 --fail-on chain
 ```
 
-Takes an inventory JSON, a map JSON, or one of each, and tells them apart by their contents. For a map it writes counts by match type and unmapped reason, the rows that need review, and every unmapped URL with its suggested fallback. For an inventory it writes counts by outcome, source and content type, redirect chains, temporary redirects, broken and external redirects, 4xx and 5xx responses, timeouts, noindex pages, canonicals that point elsewhere, URLs disallowed by robots.txt, sitemap problems, sitemap URLs that do not answer 200 directly, URLs missing from sitemaps, missing and duplicate titles, missing and repeated H1s, and URLs that collapse to the same normalized key. Tables show at most `--limit` rows (default 50). The report depends only on its input files, so it can be committed and diffed. `--fail-on` applies to the inventory; use `map --fail-on` for mappings.
+Takes an inventory JSON, a map JSON and a verify JSON, at most one of each, and tells them apart by their contents. For a verify run it writes counts by finding and every URL with an error or a warning. For a map it writes counts by match type and unmapped reason, the rows that need review, and every unmapped URL with its suggested fallback. For an inventory it writes counts by outcome, source and content type, redirect chains, temporary redirects, broken and external redirects, 4xx and 5xx responses, timeouts, noindex pages, canonicals that point elsewhere, URLs disallowed by robots.txt, sitemap problems, sitemap URLs that do not answer 200 directly, URLs missing from sitemaps, missing and duplicate titles, missing and repeated H1s, and URLs that collapse to the same normalized key. Tables show at most `--limit` rows (default 50). The report depends only on its input files, so it can be committed and diffed. `--fail-on` applies to the inventory; use `map --fail-on` for mappings.
 
 ### `export <map> --format <format>`
 
@@ -320,6 +385,10 @@ flowchart LR
   mapcsv --> report
   mapcsv --> export["export<br/>chains flattened, host formats"]
   export --> hosts["next, vercel, netlify, cloudflare,<br/>nginx, apache, csv"]
+  hosts --> site["Live or preview site"]
+  mapcsv --> verify["verify<br/>hop by hop, findings"]
+  site --> verify
+  verify --> report
 ```
 
 | Directory             | Contents                                                           |
@@ -333,6 +402,7 @@ flowchart LR
 | `src/inventory`       | Input sources, URL inspection, the crawl loop, records and summary |
 | `src/map`             | Page loading, match strategies, rules, overrides and fallbacks     |
 | `src/export`          | Redirect building, chain flattening and one module per host format |
+| `src/verify`          | Expected redirects, the hop-by-hop check and its findings          |
 | `src/output`          | Streaming CSV and JSON writers                                     |
 | `src/report`          | Inventory analysis and Markdown rendering                          |
 | `src/url`             | Normalization helpers                                              |
@@ -346,6 +416,7 @@ Key decisions:
 4. [TypeScript 7 for builds, TypeScript 6 for linting](docs/adr/0004-typescript-7-and-6.md)
 5. [Match strategy order and confidence](docs/adr/0005-match-strategy-order.md)
 6. [Export leaves out what a host cannot match exactly](docs/adr/0006-export-exact-or-left-out.md)
+7. [What verify counts as an error](docs/adr/0007-verify-errors-and-warnings.md)
 
 ## Dependencies
 
@@ -381,20 +452,20 @@ Sources are TypeScript run directly by Node (type stripping) for scripts and fix
 
 The tests run against local fixture servers ([fixtures/acme-cloud](fixtures/acme-cloud/README.md)), never the internet. The old fixture site includes redirect chains, a loop, a 12-hop chain, case mismatches, pages missing from the sitemap, noindex pages (meta tag and header), flaky, rate-limited and slow pages, a redirect without a `Location`, robots.txt rules, and plain, gzipped, nested, cyclic and broken sitemaps. A new version of the site has a different URL structure, and a catalog records every page's real new path, so mapping is scored against ground truth.
 
-- **Unit and integration tests** (Vitest, 304 tests): the HTTP client never exceeds its concurrency, spaces requests by the delay, sends the user agent and retries correctly; robots.txt handling follows RFC 9309; no disallowed URL is ever requested; every trap shows up with the right outcome; output order does not depend on concurrency; each match strategy, rule, override and fallback behaves as documented.
+- **Unit and integration tests** (Vitest, 314 tests): the HTTP client never exceeds its concurrency, spaces requests by the delay, sends the user agent and retries correctly; robots.txt handling follows RFC 9309; no disallowed URL is ever requested; every trap shows up with the right outcome; output order does not depend on concurrency; each match strategy, rule, override and fallback behaves as documented; `verify` reports each finding against redirects installed on the fixture site, right and wrong on purpose.
 - **Ground-truth mapping test.** The small old fixture site (91 URLs) is inventoried and mapped to the new one (62 pages) with the example config and [three overrides](examples/acme-cloud-overrides.csv). The result: 69 mapped, 3 of them flagged for review, and 22 unmapped, 12 of those with a suggested fallback. Every mapping at or above the review threshold matches the catalog, and every old page that still exists on the new site is mapped.
-- **Snapshot tests** of the inventory, map and unmapped CSV and JSON both Markdown reports and every export format, kept as reviewable files in [`test/__snapshots__`](test/__snapshots__).
+- **Snapshot tests** of the inventory, map and unmapped CSV and JSON, the Markdown reports and every export format, kept as reviewable files in [`test/__snapshots__`](test/__snapshots__).
 - **Property-based tests** (fast-check) for URL normalization: normalizing twice equals normalizing once, the output is already in WHATWG URL form, and each rule holds, across generated URLs and option sets. They found two real bugs during development (see the history of `src/url/path.ts`).
 - **Performance test** with 10,000 generated URLs. On a shared 2-CPU container, the inventory took 5.1 to 6.1 s over four runs with concurrency 16 and no delay, peaking at 128 to 145 MB of heap, and 10,000 `normalizeUrl` calls took 63 to 159 ms. The CI budgets are loose (90 s and 400 MB) so they only catch accidental quadratic behavior or buffering. Mapping 10,000 old URLs to 10,000 new pages, with a third each matched by rule, slug and title, took 0.4 s on a desktop machine over three runs; the budget is 60 s.
 
-GitHub Actions runs typecheck, lint and format check, then tests, build and a smoke test of the built CLI on Node 22, 24 and 26, and the performance test, on every pull request and on pushes to `main`.
+GitHub Actions runs typecheck, lint and format check, then tests, build and a smoke test of the built CLI on Node 22, 24 and 26, the performance test, and the GitHub Action against the fixture site, on every pull request and on pushes to `main`.
 
 ## Roadmap
 
 - [x] [Phase 1](https://github.com/adam-sch/redirect-mapper/issues/1): `inventory` and `report`, fixture server, CI
 - [x] [Phase 2](https://github.com/adam-sch/redirect-mapper/issues/2): `map`: exact, normalized, slug, path-rule and title matching, with confidence scores and manual overrides
 - [x] [Phase 3](https://github.com/adam-sch/redirect-mapper/issues/3): `export` for Next.js, Vercel, Netlify, Cloudflare, nginx, Apache and CSV, with host limits
-- [ ] [Phase 4](https://github.com/adam-sch/redirect-mapper/issues/4): `verify` against a live or preview site, and a GitHub Action
+- [x] [Phase 4](https://github.com/adam-sch/redirect-mapper/issues/4): `verify` against a live or preview site, and a GitHub Action
 - [ ] [Phase 5](https://github.com/adam-sch/redirect-mapper/issues/5): a full migration walkthrough and a release
 
 ## License

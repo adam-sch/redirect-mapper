@@ -37,6 +37,8 @@ export interface ClientResult<T> {
 
 export interface RequestOptions {
   readonly accept?: string;
+  /** Extra request headers, such as a preview deployment's bypass token. */
+  readonly headers?: Readonly<Record<string, string>>;
 }
 
 export const ACCEPT_HTML = 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8';
@@ -110,6 +112,7 @@ export class HttpClient {
             redirect: 'manual',
             signal,
             headers: {
+              ...options.headers,
               'User-Agent': this.#options.userAgent,
               Accept: options.accept ?? ACCEPT_HTML,
             },

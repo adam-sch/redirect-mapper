@@ -6,10 +6,13 @@ import { inventoryFileSchema } from '../inventory/format.ts';
 import type { InventoryFile } from '../inventory/format.ts';
 import { mapFileSchema } from '../map/format.ts';
 import type { MapFile } from '../map/format.ts';
+import { verifyFileSchema } from '../verify/format.ts';
+import type { VerifyFile } from '../verify/format.ts';
 
 export type ReportInput =
   | { readonly kind: 'inventory'; readonly file: string; readonly data: InventoryFile }
-  | { readonly kind: 'map'; readonly file: string; readonly data: MapFile };
+  | { readonly kind: 'map'; readonly file: string; readonly data: MapFile }
+  | { readonly kind: 'verify'; readonly file: string; readonly data: VerifyFile };
 
 async function readJsonFile(file: string, cwd: string, label: string): Promise<unknown> {
   try {
@@ -39,12 +42,15 @@ export async function loadInventoryFile(file: string, cwd: string): Promise<Inve
   return validate(inventoryFileSchema, data, file, 'an inventory JSON file');
 }
 
-/** Reads a file for `report`: an inventory JSON or a map JSON, told apart by its `kind`. */
+/** Reads a file for `report`: inventory, map or verify JSON, told apart by its `kind`. */
 export async function loadReportInput(file: string, cwd: string): Promise<ReportInput> {
   const data = await readJsonFile(file, cwd, 'file');
   const kind = typeof data === 'object' && data !== null ? (data as { kind?: unknown }).kind : null;
   if (kind === 'map') {
     return { kind, file, data: validate(mapFileSchema, data, file, 'a map JSON file') };
+  }
+  if (kind === 'verify') {
+    return { kind, file, data: validate(verifyFileSchema, data, file, 'a verify JSON file') };
   }
   return {
     kind: 'inventory',

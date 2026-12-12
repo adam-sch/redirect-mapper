@@ -10,6 +10,7 @@ import { loadReportInput } from '../report/load.ts';
 import type { ReportInput } from '../report/load.ts';
 import { renderMapMarkdown } from '../report/map-markdown.ts';
 import { renderMarkdown } from '../report/markdown.ts';
+import { renderVerifyMarkdown } from '../report/verify-markdown.ts';
 import { createContext, parseInteger } from './options.ts';
 import type { GlobalOptions } from './options.ts';
 
@@ -26,10 +27,10 @@ export function registerReportCommand(
 ): void {
   program
     .command('report')
-    .description('write a Markdown summary of an inventory, a mapping, or both')
+    .description('write a Markdown summary of an inventory, a mapping and a redirect check')
     .argument(
       '<files...>',
-      'inventory JSON from `inventory --json` and/or map JSON from `map --json`',
+      'JSON from `inventory --json`, `map --json` and `verify --json` (at most one of each)',
     )
     .option('-o, --out <file>', 'write the report here instead of stdout')
     .option('--limit <n>', 'most rows shown per table', parseInteger, 50)
@@ -40,7 +41,8 @@ export function registerReportCommand(
 Examples:
   $ redirect-mapper report inventory.json > report.md
   $ redirect-mapper report map.json --out mapping.md
-  $ redirect-mapper report old.json map.json --out report.md --fail-on 5xx,loop`,
+  $ redirect-mapper report old.json map.json --out report.md --fail-on 5xx,loop
+  $ redirect-mapper report verify.json >> "$GITHUB_STEP_SUMMARY"`,
     )
     .action(async (files: string[], _options: unknown, command: Command) => {
       const options = command.optsWithGlobals<ReportCommandOptions>();
@@ -56,13 +58,17 @@ Examples:
       const maps = inputs.filter(
         (input): input is Extract<ReportInput, { kind: 'map' }> => input.kind === 'map',
       );
-      if (inventories.length > 1 || maps.length > 1) {
-        command.error('error: pass at most one inventory and one map file', {
+      const checks = inputs.filter(
+        (input): input is Extract<ReportInput, { kind: 'verify' }> => input.kind === 'verify',
+      );
+      if (inventories.length > 1 || maps.length > 1 || checks.length > 1) {
+        command.error('error: pass at most one inventory, one map and one verify file', {
           exitCode: ExitCode.Usage,
         });
       }
       const [inventory] = inventories;
       const [map] = maps;
+      const [check] = checks;
       if (options.failOn !== undefined && inventory === undefined) {
         command.error(
           'error: --fail-on needs an inventory file; use `map --fail-on` for mappings',
@@ -76,6 +82,7 @@ Examples:
       const parts: string[] = [];
       if (analysis) parts.push(renderMarkdown(analysis, { limit: options.limit }));
       if (map) parts.push(renderMapMarkdown(map.data, { limit: options.limit }));
+      if (check) parts.push(renderVerifyMarkdown(check.data, { limit: options.limit }));
       const markdown = parts.join('\n');
 
       if (options.out === undefined) {
