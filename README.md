@@ -4,9 +4,9 @@
 
 A command-line tool for the riskiest part of a site relaunch: listing every old URL, mapping each one to a new URL, exporting the redirects for your host, and checking that they work.
 
-**Status:** phase 4 of 5. `inventory`, `map`, `export`, `verify` and `report` work today, and a GitHub Action runs `verify` on pull requests; see the [roadmap](#roadmap). The package is not published to npm yet.
+**Status:** version 0.1.0. `inventory`, `map`, `export`, `verify` and `report` all work, and a GitHub Action runs `verify` on pull requests. The package is not published to npm yet, so install it from a clone (see [Quick start](#quick-start)). [`docs/walkthrough.md`](docs/walkthrough.md) follows a full migration of the fixture site with real output, and [`CHANGELOG.md`](CHANGELOG.md) lists what each version added.
 
-Sample output, generated from the bundled fixture sites: [inventory CSV](test/__snapshots__/inventory-old-small.csv), [inventory JSON](test/__snapshots__/inventory-old-small.json), [inventory report](test/__snapshots__/report-old-small.md), [map CSV](test/__snapshots__/map-small.csv), [unmapped CSV](test/__snapshots__/unmapped-small.csv), [map JSON](test/__snapshots__/map-small.json), [mapping report](test/__snapshots__/report-map-small.md).
+Sample output, generated from the bundled fixture sites: [inventory CSV](test/__snapshots__/inventory-old-small.csv), [inventory JSON](test/__snapshots__/inventory-old-small.json), [inventory report](test/__snapshots__/report-old-small.md), [map CSV](test/__snapshots__/map-small.csv), [unmapped CSV](test/__snapshots__/unmapped-small.csv), [map JSON](test/__snapshots__/map-small.json), [mapping report](test/__snapshots__/report-map-small.md), exports for [Next.js](test/__snapshots__/export-small-next.mjs), [Vercel](test/__snapshots__/export-small-vercel.json), [Netlify](test/__snapshots__/export-small-netlify.txt), [Cloudflare](test/__snapshots__/export-small-cloudflare.csv), [nginx](test/__snapshots__/export-small-nginx.conf) and [Apache](test/__snapshots__/export-small-apache.conf), and a [verify report](test/__snapshots__/report-verify-small.md).
 
 ## Features
 
@@ -466,7 +466,7 @@ GitHub Actions runs typecheck, lint and format check, then tests, build and a sm
 - [x] [Phase 2](https://github.com/adam-sch/redirect-mapper/issues/2): `map`: exact, normalized, slug, path-rule and title matching, with confidence scores and manual overrides
 - [x] [Phase 3](https://github.com/adam-sch/redirect-mapper/issues/3): `export` for Next.js, Vercel, Netlify, Cloudflare, nginx, Apache and CSV, with host limits
 - [x] [Phase 4](https://github.com/adam-sch/redirect-mapper/issues/4): `verify` against a live or preview site, and a GitHub Action
-- [ ] [Phase 5](https://github.com/adam-sch/redirect-mapper/issues/5): a full migration walkthrough and a release
+- [ ] [Phase 5](https://github.com/adam-sch/redirect-mapper/issues/5): a full migration [walkthrough](docs/walkthrough.md) and the 0.1.0 release are done; publishing to npm is still to come
 
 ## License
 
