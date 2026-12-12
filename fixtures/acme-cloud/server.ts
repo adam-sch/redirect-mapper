@@ -7,6 +7,7 @@ import type { Scale } from './catalog.ts';
 import { buildLargeSite } from './large-site.ts';
 import { buildNewSite } from './new-site.ts';
 import { buildOldSite } from './old-site.ts';
+import type { RedirectRules } from './redirects.ts';
 import { renderPage, renderSitemap } from './site.ts';
 import type { Route, Site, SitemapFile } from './site.ts';
 
@@ -29,12 +30,19 @@ export interface FixtureServerOptions {
   readonly host?: string;
   /** Port to listen on. Default: 0 (a free port). */
   readonly port?: number;
+  /**
+   * Redirects answered before the site's own routes, as a host serves an
+   * export. A rule keyed with a query matches only that query; others match
+   * the path and pass the request's query on.
+   */
+  readonly redirects?: RedirectRules;
 }
 
 export interface RequestLogEntry {
   readonly method: string;
   readonly url: string;
   readonly userAgent: string | undefined;
+  readonly headers: IncomingMessage['headers'];
   /** performance.now() when the request arrived. */
   readonly at: number;
 }
@@ -200,6 +208,7 @@ export async function startFixtureServer(options: FixtureServerOptions): Promise
       method: req.method ?? 'GET',
       url: req.url ?? '/',
       userAgent: req.headers['user-agent'],
+      headers: req.headers,
       at: performance.now(),
     });
 
@@ -221,6 +230,13 @@ export async function startFixtureServer(options: FixtureServerOptions): Promise
     const sitemap = site.sitemaps.get(path);
     if (sitemap) {
       serveSitemap(req, res, sitemap);
+      return;
+    }
+
+    const rule = options.redirects?.get(`${path}${url.search}`) ?? options.redirects?.get(path);
+    if (rule) {
+      const keepQuery = !rule.location.includes('?') && url.search !== '';
+      send(req, res, rule.status, { Location: `${rule.location}${keepQuery ? url.search : ''}` });
       return;
     }
 

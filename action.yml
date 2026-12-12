@@ -1,0 +1,93 @@
+name: redirect-mapper verify
+description: Check that every old URL redirects to the right page on a live or preview site.
+author: adam-sch
+branding:
+  icon: corner-up-right
+  color: blue
+
+inputs:
+  redirects:
+    description: Map JSON or CSV from `map`, or CSV from `export --format csv`, relative to the workspace.
+    required: true
+  base-url:
+    description: Origin of the site to check, such as a preview deployment URL.
+    required: true
+  origin:
+    description: Production origin of the new site; redirects to it count as on the site.
+    required: false
+    default: ''
+  fail-on:
+    description: Fail the step on `error` (default) or also on `warning`.
+    required: false
+    default: error
+  headers:
+    description: 'Extra request headers, one `Name: value` per line, such as a preview bypass token.'
+    required: false
+    default: ''
+  args:
+    description: More `verify` options, such as `--include-review --probe-query`.
+    required: false
+    default: ''
+  node-version:
+    description: Node.js version used to build and run the tool.
+    required: false
+    default: '24'
+
+outputs:
+  errors:
+    description: Number of URLs with errors.
+    value: ${{ steps.verify.outputs.errors }}
+  warnings:
+    description: Number of URLs with warnings.
+    value: ${{ steps.verify.outputs.warnings }}
+  csv:
+    description: Path of the CSV with one row per URL.
+    value: ${{ steps.verify.outputs.csv }}
+  json:
+    description: Path of the JSON with results and summary.
+    value: ${{ steps.verify.outputs.json }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: ${{ inputs.node-version }}
+
+    - name: Build redirect-mapper
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: |
+        corepack enable
+        pnpm install --frozen-lockfile
+        pnpm build
+
+    - name: Verify redirects
+      id: verify
+      shell: bash
+      env:
+        CLI: ${{ github.action_path }}/dist/cli.js
+        REDIRECTS: ${{ inputs.redirects }}
+        BASE_URL: ${{ inputs.base-url }}
+        ORIGIN: ${{ inputs.origin }}
+        FAIL_ON: ${{ inputs.fail-on }}
+        HEADERS: ${{ inputs.headers }}
+        ARGS: ${{ inputs.args }}
+      run: |
+        csv="$RUNNER_TEMP/redirect-verify.csv"
+        json="$RUNNER_TEMP/redirect-verify.json"
+        options=(--redirects "$REDIRECTS" --base "$BASE_URL" --fail-on "$FAIL_ON" --csv "$csv" --json "$json")
+        if [ -n "$ORIGIN" ]; then options+=(--origin "$ORIGIN"); fi
+        while IFS= read -r header; do
+          if [ -n "${header//[[:space:]]/}" ]; then options+=(--header "$header"); fi
+        done <<< "$HEADERS"
+        read -r -a extra <<< "$ARGS"
+        status=0
+        node "$CLI" verify "${options[@]}" "${extra[@]}" || status=$?
+        echo "csv=$csv" >> "$GITHUB_OUTPUT"
+        echo "json=$json" >> "$GITHUB_OUTPUT"
+        if [ -f "$json" ]; then
+          node -e 'const s = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).summary; console.log(`errors=${s.error}\nwarnings=${s.warning}`);' "$json" >> "$GITHUB_OUTPUT"
+          node "$CLI" report "$json" --limit 100 >> "$GITHUB_STEP_SUMMARY"
+        fi
+        exit "$status"

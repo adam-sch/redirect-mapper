@@ -65,3 +65,49 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm test:perf
+
+  action:
+    name: GitHub Action
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Serve the new fixture site with the exported redirects installed
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+          node src/cli.ts export test/__snapshots__/map-small.json --format csv --out "$RUNNER_TEMP/redirects.csv"
+          printf 'source,target\n/products/,/platform\n/never-installed,/pricing\n' > "$RUNNER_TEMP/broken.csv"
+          node fixtures/acme-cloud/serve.ts --site new --scale small --port 4200 --redirects "$RUNNER_TEMP/redirects.csv" &
+          for attempt in $(seq 1 30); do curl -sf -o /dev/null http://127.0.0.1:4200/ && break; sleep 1; done
+      - name: Verify the mapping
+        id: pass
+        uses: ./
+        with:
+          redirects: test/__snapshots__/map-small.json
+          base-url: http://127.0.0.1:4200
+          headers: |
+            x-preview-token: example
+          args: --delay 0 --probe-query
+      - name: Verify a file with a missing redirect
+        id: fail
+        continue-on-error: true
+        uses: ./
+        with:
+          redirects: ${{ runner.temp }}/broken.csv
+          base-url: http://127.0.0.1:4200
+          args: --delay 0
+      - name: Check the results
+        env:
+          PASS_ERRORS: ${{ steps.pass.outputs.errors }}
+          PASS_CSV: ${{ steps.pass.outputs.csv }}
+          FAIL_OUTCOME: ${{ steps.fail.outcome }}
+          FAIL_ERRORS: ${{ steps.fail.outputs.errors }}
+        run: |
+          test "$PASS_ERRORS" = 0
+          test "$(wc -l < "$PASS_CSV")" -eq 67
+          test "$FAIL_OUTCOME" = failure
+          test "$FAIL_ERRORS" = 1

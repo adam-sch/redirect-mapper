@@ -7,6 +7,7 @@ import { registerExportCommand } from './export-command.ts';
 import { registerInventoryCommand } from './inventory-command.ts';
 import { registerMapCommand } from './map-command.ts';
 import { registerReportCommand } from './report-command.ts';
+import { registerVerifyCommand } from './verify-command.ts';
 
 export function createProgram(io: Io, setExit: (code: number) => void): Command {
   const program = new Command()
@@ -29,6 +30,7 @@ export function createProgram(io: Io, setExit: (code: number) => void): Command 
   registerInventoryCommand(program, io, setExit);
   registerMapCommand(program, io, setExit);
   registerExportCommand(program, io, setExit);
+  registerVerifyCommand(program, io, setExit);
   registerReportCommand(program, io, setExit);
   registerConfigCommand(program, io, setExit);
   return program;

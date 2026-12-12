@@ -1,5 +1,7 @@
 import { InvalidArgumentError } from 'commander';
 import { loadConfig } from '../config/load.ts';
+import { REDIRECT_STATUSES } from '../export/redirects.ts';
+import type { RedirectStatus } from '../export/redirects.ts';
 import type { LoadedConfig } from '../config/load.ts';
 import { createLogger } from '../io.ts';
 import type { Io, LogLevel, Logger } from '../io.ts';
@@ -39,4 +41,26 @@ export function parseInteger(value: string): number {
     throw new InvalidArgumentError('Expected a whole number.');
   }
   return Number.parseInt(value, 10);
+}
+
+/** Commander argument parser for redirect status codes. */
+export function parseStatus(value: string): RedirectStatus {
+  const status = REDIRECT_STATUSES.find((candidate) => String(candidate) === value.trim());
+  if (status === undefined) {
+    throw new InvalidArgumentError(`Use one of: ${REDIRECT_STATUSES.join(', ')}.`);
+  }
+  return status;
+}
+
+/** Commander argument parser for an origin such as https://www.example.com. */
+export function parseOrigin(value: string): string {
+  try {
+    const url = new URL(value);
+    if ((url.protocol === 'http:' || url.protocol === 'https:') && url.pathname === '/') {
+      return url.origin;
+    }
+  } catch {
+    // Fall through.
+  }
+  throw new InvalidArgumentError('Expected an origin such as https://www.example.com.');
 }

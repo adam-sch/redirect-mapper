@@ -98,7 +98,7 @@ describe('report command', () => {
     expect(await run(['report', MAP, '--fail-on', 'chain'], io)).toBe(ExitCode.Usage);
     expect(io.err()).toContain('--fail-on needs an inventory file');
     expect(await run(['report', MAP, MAP], io)).toBe(ExitCode.Usage);
-    expect(io.err()).toContain('pass at most one inventory and one map file');
+    expect(io.err()).toContain('pass at most one inventory, one map and one verify file');
   });
 
   it('rejects files that are not inventories', async () => {
