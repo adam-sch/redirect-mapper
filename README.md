@@ -4,7 +4,7 @@
 
 A command-line tool for the riskiest part of a site relaunch: listing every old URL, mapping each one to a new URL, exporting the redirects for your host, and checking that they work.
 
-**Status:** phase 3 of 5 in progress. `inventory`, `map` and `report` work today, and `export` writes CSV; host formats and `verify` are planned; see the [roadmap](#roadmap). The package is not published to npm yet.
+**Status:** phase 3 of 5 in progress. `inventory`, `map` and `report` work today, and `export` writes CSV, Next.js and Vercel files; more host formats and `verify` are planned; see the [roadmap](#roadmap). The package is not published to npm yet.
 
 Sample output, generated from the bundled fixture sites: [inventory CSV](test/__snapshots__/inventory-old-small.csv), [inventory JSON](test/__snapshots__/inventory-old-small.json), [inventory report](test/__snapshots__/report-old-small.md), [map CSV](test/__snapshots__/map-small.csv), [unmapped CSV](test/__snapshots__/unmapped-small.csv), [map JSON](test/__snapshots__/map-small.json), [mapping report](test/__snapshots__/report-map-small.md).
 
@@ -197,9 +197,21 @@ Turns a mapping into redirect rules. The input is the JSON from `map --json`, or
 
 `--status` sets the status code: `301` (default), `302`, `307` or `308`. Warnings go to stderr; `--fail-on-warning` exits with `1` when there are any.
 
-| Format | Output                                                        |
-| ------ | ------------------------------------------------------------- |
-| `csv`  | `source,target,status` rows, for spreadsheets and other tools |
+| Format        | Output                                                                                    |
+| ------------- | ----------------------------------------------------------------------------------------- |
+| `csv`         | `source,target,status` rows, for spreadsheets and other tools                             |
+| `next`        | An ES module with the array for `redirects()` in `next.config`                            |
+| `vercel`      | `vercel.json` with a `redirects` array                                                    |
+| `vercel-bulk` | CSV for [Vercel bulk redirects](https://vercel.com/docs/routing/redirects/bulk-redirects) |
+
+Each format writes what its host can match and leaves out the rest with a warning. What each host does differently:
+
+- **`next` and `vercel`** match the path only, so old URLs with a query string become rules with `has` query conditions, placed before rules for the bare path. Pattern characters such as `(`, `:` and `*` in old paths are escaped. Statuses 307 and 308 are written as `permanent`, and 301 and 302 as `statusCode`. Redirects that only add or remove a trailing slash are left out with a note: set `trailingSlash` in the config instead, since such rules can loop.
+- **`next`** matches without regard to case, so a redirect that only changes case would loop and is left out with a warning, and of two old URLs that differ only in case, the first one wins. Next.js warns about routing performance above 1,000 headers, redirects and rewrites, so the export warns there too.
+- **`vercel`** allows 2,048 routes per deployment and 4,096 characters in a source or destination; the export warns past either.
+- **`vercel-bulk`** writes exact, case-sensitive rules that pass the query string on. Bulk redirects ignore the query when matching, so old URLs with one are left out with a warning. Point `bulkRedirectsPath` in `vercel.json` at the file. Bulk redirects need a Pro or Enterprise plan; Pro includes 1,000 per project, and the export notes when there are more.
+
+Limits change; they were checked against each host's documentation in December 2026.
 
 ### `config`
 
@@ -351,9 +363,9 @@ Sources are TypeScript run directly by Node (type stripping) for scripts and fix
 
 The tests run against local fixture servers ([fixtures/acme-cloud](fixtures/acme-cloud/README.md)), never the internet. The old fixture site includes redirect chains, a loop, a 12-hop chain, case mismatches, pages missing from the sitemap, noindex pages (meta tag and header), flaky, rate-limited and slow pages, a redirect without a `Location`, robots.txt rules, and plain, gzipped, nested, cyclic and broken sitemaps. A new version of the site has a different URL structure, and a catalog records every page's real new path, so mapping is scored against ground truth.
 
-- **Unit and integration tests** (Vitest, 273 tests): the HTTP client never exceeds its concurrency, spaces requests by the delay, sends the user agent and retries correctly; robots.txt handling follows RFC 9309; no disallowed URL is ever requested; every trap shows up with the right outcome; output order does not depend on concurrency; each match strategy, rule, override and fallback behaves as documented.
+- **Unit and integration tests** (Vitest, 285 tests): the HTTP client never exceeds its concurrency, spaces requests by the delay, sends the user agent and retries correctly; robots.txt handling follows RFC 9309; no disallowed URL is ever requested; every trap shows up with the right outcome; output order does not depend on concurrency; each match strategy, rule, override and fallback behaves as documented.
 - **Ground-truth mapping test.** The small old fixture site (91 URLs) is inventoried and mapped to the new one (62 pages) with the example config and [three overrides](examples/acme-cloud-overrides.csv). The result: 69 mapped, 3 of them flagged for review, and 22 unmapped, 12 of those with a suggested fallback. Every mapping at or above the review threshold matches the catalog, and every old page that still exists on the new site is mapped.
-- **Snapshot tests** of the inventory, map and unmapped CSV and JSON and both Markdown reports, kept as reviewable files in [`test/__snapshots__`](test/__snapshots__).
+- **Snapshot tests** of the inventory, map and unmapped CSV and JSON both Markdown reports and every export format, kept as reviewable files in [`test/__snapshots__`](test/__snapshots__).
 - **Property-based tests** (fast-check) for URL normalization: normalizing twice equals normalizing once, the output is already in WHATWG URL form, and each rule holds, across generated URLs and option sets. They found two real bugs during development (see the history of `src/url/path.ts`).
 - **Performance test** with 10,000 generated URLs. On a shared 2-CPU container, the inventory took 5.1 to 6.1 s over four runs with concurrency 16 and no delay, peaking at 128 to 145 MB of heap, and 10,000 `normalizeUrl` calls took 63 to 159 ms. The CI budgets are loose (90 s and 400 MB) so they only catch accidental quadratic behavior or buffering. Mapping 10,000 old URLs to 10,000 new pages, with a third each matched by rule, slug and title, took 0.4 s on a desktop machine over three runs; the budget is 60 s.
 
