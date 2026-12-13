@@ -224,7 +224,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: adam-sch/redirect-mapper@main
+      - uses: adam-sch/redirect-mapper@v0.1.0
         with:
           redirects: migration/map.json
           base-url: ${{ github.event.deployment_status.target_url }}
