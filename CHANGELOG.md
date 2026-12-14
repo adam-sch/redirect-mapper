@@ -4,7 +4,7 @@ All notable changes to this project are listed here. The format follows [Keep a 
 
 ## [0.1.0] - 2026-12-12
 
-The first release. Not published to npm; install from a clone.
+The first release.
 
 ### Added
 

@@ -4,7 +4,7 @@
 
 A command-line tool for the riskiest part of a site relaunch: listing every old URL, mapping each one to a new URL, exporting the redirects for your host, and checking that they work.
 
-**Status:** version 0.1.0. `inventory`, `map`, `export`, `verify` and `report` all work, and a GitHub Action runs `verify` on pull requests. The package is not published to npm yet, so install it from a clone (see [Quick start](#quick-start)). [`docs/walkthrough.md`](docs/walkthrough.md) follows a full migration of the fixture site with real output, and [`CHANGELOG.md`](CHANGELOG.md) lists what each version added.
+**Status:** version 0.1.0. `inventory`, `map`, `export`, `verify` and `report` all work, and a GitHub Action runs `verify` on pull requests. Install it from npm (see [Quick start](#quick-start)). [`docs/walkthrough.md`](docs/walkthrough.md) follows a full migration of the fixture site with real output, and [`CHANGELOG.md`](CHANGELOG.md) lists what each version added.
 
 Sample output, generated from the bundled fixture sites: [inventory CSV](test/__snapshots__/inventory-old-small.csv), [inventory JSON](test/__snapshots__/inventory-old-small.json), [inventory report](test/__snapshots__/report-old-small.md), [map CSV](test/__snapshots__/map-small.csv), [unmapped CSV](test/__snapshots__/unmapped-small.csv), [map JSON](test/__snapshots__/map-small.json), [mapping report](test/__snapshots__/report-map-small.md), exports for [Next.js](test/__snapshots__/export-small-next.mjs), [Vercel](test/__snapshots__/export-small-vercel.json), [Netlify](test/__snapshots__/export-small-netlify.txt), [Cloudflare](test/__snapshots__/export-small-cloudflare.csv), [nginx](test/__snapshots__/export-small-nginx.conf) and [Apache](test/__snapshots__/export-small-apache.conf), and a [verify report](test/__snapshots__/report-verify-small.md).
 
@@ -25,19 +25,22 @@ Sample output, generated from the bundled fixture sites: [inventory CSV](test/__
 
 ## Quick start
 
-Requires Node.js 22.18 or later and pnpm 10.
+Requires Node.js 22.18 or later.
+
+```sh
+npm install --global redirect-mapper
+redirect-mapper --help
+```
+
+Or run it without installing: `npx redirect-mapper --help`.
+
+To try it against the local fixture site, a fictional company called Acme Cloud with about 1,200 URLs and deliberate problems ([fixtures/acme-cloud](fixtures/acme-cloud/README.md)), work from a clone. That needs pnpm 10:
 
 ```sh
 git clone https://github.com/adam-sch/redirect-mapper.git
 cd redirect-mapper
 pnpm install
 pnpm build
-node dist/cli.js --help
-```
-
-Try it against the local fixture site, a fictional company called Acme Cloud with about 1,200 URLs and deliberate problems ([fixtures/acme-cloud](fixtures/acme-cloud/README.md)):
-
-```sh
 node fixtures/acme-cloud/serve.ts --site old --port 4100 &
 node fixtures/acme-cloud/serve.ts --site new --port 4200 &
 node dist/cli.js inventory http://127.0.0.1:4100/sitemap.xml --crawl-depth 2 --delay 0 --json old.json --csv old.csv
@@ -233,7 +236,7 @@ jobs:
             x-vercel-protection-bypass: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
 ```
 
-Copy the protection bypass secret from the Vercel project settings into a repository secret. Inputs: `redirects` and `base-url` (required), `origin`, `fail-on` (`error` or `warning`), `headers` (one per line), `args` (more `verify` options, such as `--include-review --probe-query`) and `node-version` (default 24). Outputs: `errors`, `warnings`, and the paths of the `csv` and `json` files, named after the step so the action can run more than once in a job. The action builds the tool from its own checkout, since the package is not on npm yet. CI runs the action against the fixture site on every pull request, once with every redirect installed and once with one missing.
+Copy the protection bypass secret from the Vercel project settings into a repository secret. Inputs: `redirects` and `base-url` (required), `origin`, `fail-on` (`error` or `warning`), `headers` (one per line), `args` (more `verify` options, such as `--include-review --probe-query`) and `node-version` (default 24). Outputs: `errors`, `warnings`, and the paths of the `csv` and `json` files, named after the step so the action can run more than once in a job. The action builds the tool from its own checkout, so it runs the version the action is pinned to. CI runs the action against the fixture site on every pull request, once with every redirect installed and once with one missing.
 
 ### `report <files...>`
 
